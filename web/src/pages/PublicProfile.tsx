@@ -1,0 +1,235 @@
+/**
+ * 公开资料页 —— 徽章点进来的地方（`/p/<id>`）。
+ *
+ * ⚠️ 这是【公开页】，不是 app 内页：
+ *    · **不显示底部导航**（`layout.tsx` 的 showNav 里没有 `/p/…`）
+ *    · 不用登录
+ *    · 数据里**没有 `verify_token`** —— 后端 `public_profile()` 那层就挡掉了
+ *
+ * ⭐ 它同时是**获客入口**：
+ *    访客是「从某个人的站上点徽章过来的」，看完这一页的最自然反应是
+ *    「我也想被找到」——所以底部留了登记入口。
+ *    （和 guanghuixia.com 那条判据同源：访客看完，想不想也做一个？）
+ */
+
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { FaCheckCircle, FaExternalLinkAlt, FaArrowRight, FaClock } from "react-icons/fa";
+import { PageMeta } from "@/components/common/PageMeta";
+import { Header } from "@/components/generated/Header";
+import { Button } from "@/components/ui/button";
+import { fetchPublicProfile } from "@/lib/api";
+import { hostOf } from "@/components/search/ResultCards";
+import type { PublicProfile as PublicProfileType } from "@/lib/mySite";
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <>
+      <div className="min-h-screen bg-gradient-to-b from-blue-50 to-white pb-16">
+        <Header />
+        <main className="pt-20 px-4 sm:px-6">
+          <div className="max-w-2xl mx-auto">{children}</div>
+        </main>
+      </div>
+    </>
+  );
+}
+
+/** 复制按钮 —— 中国用户不一定有邮件客户端，点了能复制最实在 */
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2000);
+        } catch {
+          /* 剪贴板被拒 —— 不假装成功 */
+        }
+      }}
+      className="text-[11px] text-blue-600/70 hover:text-blue-700 border border-blue-200 rounded px-1.5 py-0.5 flex-shrink-0 transition-colors"
+    >
+      {copied ? "已复制" : "复制"}
+    </button>
+  );
+}
+
+/** 底部那个「我也想被找到」—— 公开页的获客口 */
+function JoinCta() {
+  return (
+    <div className="mt-6 bg-white rounded-2xl border border-gray-100 shadow-lg p-5 text-center">
+      <p className="text-sm text-gray-600 mb-3">
+        这是 <strong className="text-gray-800">SuperOPCHub</strong> 上的资料页 ——
+        <br />
+        一个让「需要你的人」搜到你的地方。
+      </p>
+      <Link to="/record">
+        <Button variant="outline" className="gap-2 border-blue-200 text-blue-600 hover:bg-blue-50">
+          我也想被找到 <FaArrowRight className="w-3 h-3" />
+        </Button>
+      </Link>
+    </div>
+  );
+}
+
+export default function PublicProfile() {
+  const { id = "" } = useParams();
+  const [p, setP] = useState<PublicProfileType | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!id) {
+      setError("地址不对");
+      setLoading(false);
+      return;
+    }
+    fetchPublicProfile(id)
+      .then(setP)
+      .catch((e) => setError(e instanceof Error ? e.message : "读不到这一页"))
+      .finally(() => setLoading(false));
+  }, [id]);
+
+  if (loading) {
+    return (
+      <Shell>
+        <p className="text-center text-sm text-gray-400 py-16">正在读…</p>
+      </Shell>
+    );
+  }
+
+  if (error || !p) {
+    return (
+      <Shell>
+        <PageMeta title="找不到这个人 - Super OPC Hub" description="资料页" />
+        <div className="bg-white rounded-2xl shadow-lg border border-gray-100 p-8 text-center">
+          <p className="font-semibold text-gray-700 mb-1.5">找不到这一页</p>
+          <p className="text-sm text-gray-500">{error || "没有这个人"}</p>
+        </div>
+        <JoinCta />
+      </Shell>
+    );
+  }
+
+  const title = p.name || hostOf(p.url);
+
+  return (
+    <Shell>
+      <PageMeta
+        title={`${title} - Super OPC Hub`}
+        description={p.looking_for || "个人资料页"}
+      />
+
+      <div className="bg-white rounded-2xl shadow-xl border border-gray-100 p-6 sm:p-8">
+        {/* 头：名字 + 验证标记 */}
+        <div className="flex items-start justify-between gap-3 mb-2">
+          <h1 className="font-bold text-gray-900 text-xl sm:text-2xl leading-snug min-w-0">
+            {title}
+          </h1>
+          {p.verified ? (
+            <span className="flex items-center gap-1 text-xs text-green-600 flex-shrink-0 mt-1.5">
+              <FaCheckCircle className="w-3 h-3" />
+              已验证
+            </span>
+          ) : (
+            <span className="flex items-center gap-1 text-xs text-amber-500 flex-shrink-0 mt-1.5">
+              <FaClock className="w-3 h-3" />
+              自述
+            </span>
+          )}
+        </div>
+
+        {p.url && (
+          <a
+            href={p.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-sm text-blue-600 hover:underline mb-6 break-all"
+          >
+            {hostOf(p.url)}
+            <FaExternalLinkAlt className="w-2.5 h-2.5 flex-shrink-0" />
+          </a>
+        )}
+
+        {/* 他自己写的那句 —— 这一页最有价值的东西 */}
+        {p.looking_for ? (
+          <div className="bg-gray-50 rounded-xl p-4 mb-4">
+            <p className="text-[11px] font-semibold text-gray-400 mb-1.5">
+              他希望别人为了什么找到他
+            </p>
+            <p className="text-sm sm:text-base text-gray-800 leading-relaxed">
+              「{p.looking_for}」
+            </p>
+          </div>
+        ) : (
+          <p className="text-xs text-gray-400 mb-4">（他还没写「希望别人为了什么找到他」）</p>
+        )}
+
+        {/* 愿意怎么被联系 —— 这是**边界**，双方都该先知道 */}
+        <div className="mb-5">
+          {p.intents?.includes("business") ? (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-green-50 text-green-700 text-xs">
+              <FaCheckCircle className="w-2.5 h-2.5" />
+              也接受商业合作
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 text-xs">
+              只接受非商业交流
+            </span>
+          )}
+        </div>
+
+        {/* ⭐ 联系他 —— 这一页最该被看见的东西。
+            ⚠️ 邮箱是从他【自己的站上】读的，不是他填的。
+               验证通过 = 站是他的 = 站上写的就是他的。 */}
+        <div className="border-2 border-blue-100 bg-blue-50/40 rounded-xl p-4 mb-4">
+          <p className="text-xs font-semibold text-blue-900 mb-2">联系他</p>
+          {p.emails?.length ? (
+            <div className="space-y-2">
+              {p.emails.map((e) => (
+                <div key={e} className="flex items-center gap-2">
+                  <a
+                    href={`mailto:${e}`}
+                    className="text-sm sm:text-base font-medium text-blue-700 hover:underline break-all"
+                  >
+                    {e}
+                  </a>
+                  <CopyButton text={e} />
+                </div>
+              ))}
+              <p className="text-[11px] text-blue-700/60 leading-relaxed">
+                这个邮箱是从他自己网站的页面上读到的（不是他填给我们的）。
+              </p>
+            </div>
+          ) : (
+            <p className="text-xs text-gray-500 leading-relaxed">
+              他没在自己站上留邮箱 —— 去他的站上找找联系方式。
+            </p>
+          )}
+        </div>
+
+        {/* 出口 —— 去他的站 */}
+        {p.url && (
+          <a href={p.url} target="_blank" rel="noopener noreferrer" className="block">
+            <Button variant="outline" className="w-full gap-2 border-blue-200 text-blue-600 hover:bg-blue-50">
+              去他的站看看 <FaExternalLinkAlt className="w-3 h-3" />
+            </Button>
+          </a>
+        )}
+
+        <p className="text-[11px] text-gray-400 mt-4 leading-relaxed">
+          {p.verified
+            ? "他往自己的网站页脚挂了我们的登记代码，所以这个站确实是他的。"
+            : "这个人还没验证 —— 我们只知道这个地址是他填的。"}
+          <br />
+          我们没有评价他，上面是他的资料和网站地址。
+        </p>
+      </div>
+
+      <JoinCta />
+    </Shell>
+  );
+}

@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "export": "node scripts/export-static.mjs",
+    "prebuild": "node scripts/export-static.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "type-check": "tsc --project tsconfig.json --noEmit",

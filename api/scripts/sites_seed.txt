@@ -1,0 +1,28 @@
+# 服务型个人站 · 种子名单
+# 来源：早期人工整理的样本（16 个，实测 HTTP 200）
+# 一行一个 URL，空行和 # 开头会被忽略
+https://doweb.dev/
+https://www.hzzcsoft.com/
+https://vaqy.com.cn/
+https://www.xhchuang.com/
+https://www.wlgzs.top/
+https://www.msftp.com/
+https://grow2up.online/
+https://www.firewizard.cn/
+https://app188.cn/
+https://www.lezaiyun.com/about/
+http://qgsqw.com/
+https://dycya.com/
+https://junmu.cc/
+https://indiesiteos.com/
+https://www.xiaowangkeji.cn
+
+# ── 2026-11-02 追加：财税服务商（中文个人财税独立站极少，多为工作室/公司）──
+https://www.hxkjzg.com/
+https://www.sczzrh.com/
+http://cxb.net/
+http://popcpa.com/
+https://www.xycw688.com/
+
+# ── 2026-11-02 追加：后端接单 / 物联网开发 ──
+http://glaiot.cn/

@@ -1,3 +1,15 @@
+// ⚠️ 已停用（2026-10-13）—— 路由和导航都已摘掉，页面文件保留。
+//
+// 为什么停用：这一页的**全部内容是硬编码的假数据** ——
+//   4 条编的帖子、假头像（pravatar.cc）、假图（picsum.photos）、假点赞数。
+//   而池子里实际只有 1 条记录。
+//
+// 假数据比"没有这一页"更糟：访客以为这里很热闹，一搜发现是空的，信任直接崩。
+// 站主人的做事方向第一条是「真实」——假装做完的事，是大错的种子。
+//
+// 想恢复：把路由加回 src/route.tsx、导航加回 src/layout.tsx。
+// 想真做：先把数据换成真的（池子里得真有人）。
+
 import { useState } from "react";
 import { PageMeta } from "@/components/common/PageMeta";
 import { Button } from "@/components/ui/button";

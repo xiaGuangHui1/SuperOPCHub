@@ -4,11 +4,9 @@
   "outputDirectory": "dist",
   "installCommand": "pnpm install",
   "routes": [
-    {
-      "src": "/api/(.*)",
-      "dest": "https://superopchub-production.up.railway.app/api/$1"
-    },
     { "src": "/assets/(.*)", "dest": "/assets/$1" },
+    { "src": "/data/(.*)", "dest": "/data/$1" },
+    { "src": "/api/(.*)", "status": 404 },
     { "src": "/(.*)", "dest": "/index.html" }
   ],
   "env": {

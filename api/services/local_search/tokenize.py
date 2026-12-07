@@ -1,0 +1,118 @@
+"""切词：喂给 FTS5 的文本，以及用户查询，都用同一套规则。
+
+⚠️ 为什么不在 SQLite 里用 unicode61：
+   FTS5 自带的 unicode61 不认识中文词，「独立开发者」会被当成一个整串，
+   搜「开发者」就命中不了。所以先在 Python 侧用 jieba 切好，
+   再以空格分隔存进 FTS，等于「借 jieba 的分词 + 用 FTS5 的 BM25」。
+"""
+
+from __future__ import annotations
+
+import re
+from typing import List
+
+try:  # jieba 是可选依赖：没装就退化成「单字 + 双字」，仍能搜，只是词边界差些
+    import jieba
+
+    jieba.setLogLevel(60)  # 别在服务日志里刷「Building prefix dict…」
+    # 领域词：这些词被 jieba 切碎会直接毁掉召回（「小程序」→「小/程序」）
+    for w in (
+        "小程序", "独立开发者", "独立开发", "全栈", "接单", "作品集", "个人网站",
+        "个人主页", "关于我", "备案", "开源", "外包", "自由职业", "插画", "约拍",
+        "私活", "前端开发", "后端开发", "全栈开发", "落地页", "官网站",
+    ):
+        jieba.add_word(w)
+    _HAS_JIEBA = True
+except Exception:  # pragma: no cover
+    _HAS_JIEBA = False
+
+# 停用词：检索里没有区分度，进了索引只会拉低精度
+STOP = {
+    # 虚词
+    "的", "了", "是", "在", "和", "与", "有", "我", "他", "她", "它", "们",
+    "一个", "什么", "怎么", "可以", "这个", "那个", "我们", "你们", "自己",
+    "这", "那", "就", "也", "都", "还", "很", "最", "更", "又", "并", "而",
+    # 需求句里的高频动词/语气词 —— 它们出现在每句话里，做检索词没有区分度
+    "会", "做", "要", "找", "想", "能", "帮", "给", "让", "把", "被", "得",
+    "需要", "帮我", "请问", "有没有", "一些", "一下", "的人", "个人",
+    "the", "a", "an", "and", "or", "of", "to", "in", "for",
+}
+
+#: 单字是否保留：只有整句很短（像「画」「猫」这种一词查询）时才留
+_MIN_TEXT_FOR_DROP = 3
+
+_ASCII = re.compile(r"[a-zA-Z0-9+#.\-_]{2,}")
+
+
+def _ascii_terms(text: str) -> List[str]:
+    return [m.group(0).lower() for m in _ASCII.finditer(text or "")]
+
+
+def terms(text: str) -> List[str]:
+    """把一段文本切成检索词。中文按词，英文/数字按整串。"""
+    if not text:
+        return []
+    text = text.strip()
+    out: List[str] = []
+
+    if _HAS_JIEBA:
+        for t in jieba.cut(text):
+            t = t.strip().lower()
+            if len(t) < 2 or t in STOP:
+                # 单字只在很短的一句里保留（「画」「猫」）；长句里的单字全是噪音
+                if len(t) == 1 and len(text) <= _MIN_TEXT_FOR_DROP and not re.match(r"[\W_]", t):
+                    out.append(t)
+                continue
+            out.append(t)
+    else:
+        # 退化方案：连续中文取 1-gram + 2-gram
+        for seg in re.findall(r"[一-鿿]+|[a-zA-Z0-9+#.\-_]{2,}", text):
+            if re.match(r"[一-鿿]", seg):
+                out.extend(list(seg))
+                out.extend(seg[i : i + 2] for i in range(len(seg) - 1))
+            else:
+                out.append(seg.lower())
+
+    out.extend(_ascii_terms(text))
+    # 去重但保留顺序（查询里重复词没有意义）
+    seen = set()
+    uniq = []
+    for t in out:
+        if t and t not in seen:
+            seen.add(t)
+            uniq.append(t)
+    return uniq
+
+
+def to_index_text(*parts: str) -> str:
+    """索引侧：多段文本合成一条空格分隔的词串。"""
+    bag: List[str] = []
+    for p in parts:
+        bag.extend(terms(p or ""))
+    return " ".join(bag)
+
+
+def to_query(text: str) -> str:
+    """查询侧：切词后用 AND 组合。
+
+    ⚠️ 用 AND 而不是 OR：搜「前端 杭州」时，只要前端的不要。
+       代价是召回偏窄 —— 所以上层要允许「零结果时降级成 OR 再搜一次」。
+    """
+    ts = terms(text)
+    if not ts:
+        return ""
+    return " AND ".join(f'"{t}"' for t in ts)
+
+
+def to_query_or(text: str) -> str:
+    """OR 兜底：只用最长的几个词。
+
+    ⚠️ 全量 OR 等于没过滤 —— 实测「会做小程序的前端」OR 之后命中 1564 条，
+       因为「的」「会」把所有人都匹配上了。留 4 个最长的词，噪音立刻小一个量级。
+    """
+    ts = [t for t in terms(text) if len(t) >= 2]
+    ts.sort(key=len, reverse=True)
+    ts = ts[:4]
+    if not ts:
+        return ""
+    return " OR ".join(f'"{t}"' for t in ts)

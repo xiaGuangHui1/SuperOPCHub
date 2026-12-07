@@ -1,3 +1,14 @@
+// ⚠️ 已停用（2026-10-13）—— 路由和导航都已摘掉，页面文件保留。
+//
+// 为什么停用：页面上的数字是**硬编码的假数据** —— 写着「OPC 生态 8520 人」，
+//   而池子里实际只有 1 条记录。**差了 8520 倍。**
+//
+// 这一页本意是展示"池子里有多少人"，可池子是空的 ——
+//   它在展示一个不存在的资产。留着它，等于对外宣称一个假的家底。
+//
+// 想恢复：把路由加回 src/route.tsx、导航加回 src/layout.tsx。
+// 想真做：等池子里真有人了，数字从后端取，别再写死。
+
 import { useState } from "react";
 import { PageMeta } from "@/components/common/PageMeta";
 import { motion } from "framer-motion";

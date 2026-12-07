@@ -29,5 +29,11 @@ Thumbs.db
 # 开发记录
 devlog/
 
-# 运行时数据（备案池等本地调试数据，不提交）
+# 运行时数据（画像/种子/索引/缓存）
+# ⚠️ 这里必须写两行：api/data 现在是指向 ~/Public/SOP项目推进/userData 的**软链**，
+#    「api/data/」只匹配目录，匹配不到软链，不加第二行会把整份数据提交上去。
+api/data
 api/data/
+
+# 评估结果（每次跑评测的产物，不入库）
+api/evals/results/

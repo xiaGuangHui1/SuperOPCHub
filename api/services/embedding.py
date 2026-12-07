@@ -1,11 +1,40 @@
 """嵌入工具 —— 文本相似度计算"""
 
 import math
+import pickle
+from pathlib import Path
 from typing import List
+
 from services.llm import get_embeddings
 
 # 缓存 OPC 画像的嵌入向量，避免重复调用 API
-_embedding_cache: dict = {}
+#
+# ⚠️ 2026-10-30：**必须落盘**。1551 条记录每次重算要 30~40 秒，
+#    服务一重启缓存就没了 —— 用户看到的就是"点一下卡死一分钟"。
+CACHE_FILE = Path(__file__).resolve().parent.parent / "data" / "embedding_cache.pkl"
+
+
+def _load_cache() -> dict:
+    try:
+        with open(CACHE_FILE, "rb") as f:
+            data = pickle.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_cache(cache: dict) -> None:
+    try:
+        CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = CACHE_FILE.with_suffix(".tmp")
+        with open(tmp, "wb") as f:
+            pickle.dump(cache, f, protocol=pickle.HIGHEST_PROTOCOL)
+        tmp.replace(CACHE_FILE)
+    except Exception:
+        pass  # 写不进去也不影响本次结果
+
+
+_embedding_cache: dict = _load_cache()
 
 
 def cosine_similarity(a: List[float], b: List[float]) -> float:
@@ -39,10 +68,15 @@ def embed_texts(texts: List[str]) -> List[List[float]]:
         for idx, emb in zip(uncached_indices, embeddings):
             _embedding_cache[texts[idx]] = emb
             results[idx] = emb
+        _save_cache(_embedding_cache)
 
     return results
 
 
 def clear_cache():
-    """清空嵌入缓存"""
+    """清空嵌入缓存（内存 + 磁盘）"""
     _embedding_cache.clear()
+    try:
+        CACHE_FILE.unlink(missing_ok=True)
+    except Exception:
+        pass

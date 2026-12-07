@@ -1,0 +1,250 @@
+[
+  {
+    "id": "L1-01",
+    "demand": "我想找个做 Java 后端的，最好在大厂待过、还写过技术博客",
+    "expect_roles": [
+      "后端"
+    ],
+    "note": "池里有 Java for You（94 程序员、阿里后端）",
+    "expect_keywords": [
+      "后端",
+      "Java"
+    ]
+  },
+  {
+    "id": "L1-02",
+    "demand": "需要一个懂服务端开发的人帮我看看后端架构",
+    "expect_roles": [
+      "后端"
+    ],
+    "note": "泛后端，任一个后端都算对",
+    "expect_keywords": [
+      "后端",
+      "服务端",
+      "架构"
+    ]
+  },
+  {
+    "id": "L1-03",
+    "demand": "找个前端工程师，最好在杭州、平时做产品",
+    "expect_roles": [
+      "前端"
+    ],
+    "note": "Tw93 是杭州产品工程师",
+    "expect_keywords": [
+      "前端",
+      "产品"
+    ]
+  },
+  {
+    "id": "L1-04",
+    "demand": "想找人帮我做一个网页，要会前端开发的",
+    "expect_roles": [
+      "前端"
+    ],
+    "note": "泛前端",
+    "expect_keywords": [
+      "前端"
+    ]
+  },
+  {
+    "id": "L1-05",
+    "demand": "想找人拍一组个人写真，最好有自己作品集的",
+    "expect_roles": [
+      "摄影"
+    ],
+    "note": "灰流 / Simon 都是摄影博客",
+    "expect_keywords": [
+      "摄影",
+      "写真",
+      "拍照"
+    ]
+  },
+  {
+    "id": "L1-06",
+    "demand": "需要摄影师帮忙拍产品图",
+    "expect_roles": [
+      "摄影"
+    ],
+    "note": "泛摄影",
+    "expect_keywords": [
+      "摄影",
+      "产品图",
+      "拍照"
+    ]
+  },
+  {
+    "id": "L1-07",
+    "demand": "想找爱读书、写书评的人聊聊天",
+    "expect_roles": [
+      "读书"
+    ],
+    "note": "老刘博客 / 月夜 Moonlight",
+    "expect_keywords": [
+      "读书",
+      "书评",
+      "阅读"
+    ]
+  },
+  {
+    "id": "L1-08",
+    "demand": "想找懂投资理财、长期资产配置的人",
+    "expect_roles": [
+      "投资"
+    ],
+    "note": "Innomad / 小白 XBSTACK",
+    "expect_keywords": [
+      "投资",
+      "理财",
+      "资产"
+    ]
+  },
+  {
+    "id": "L1-09",
+    "demand": "想找写人文、哲学类文章的作者",
+    "expect_roles": [
+      "哲学人文"
+    ],
+    "note": "Leo / 穆野霜泉 / 鵝庵",
+    "expect_keywords": [
+      "哲学",
+      "人文"
+    ]
+  },
+  {
+    "id": "L1-10",
+    "demand": "想找人聊音乐、做编曲或游戏音乐",
+    "expect_roles": [
+      "音乐"
+    ],
+    "note": "distjr_（Galgame 引擎）/ NBlog",
+    "expect_keywords": [
+      "音乐",
+      "编曲",
+      "作曲"
+    ]
+  },
+  {
+    "id": "L1-11",
+    "demand": "想找写旅行游记的博主，最好人在国外",
+    "expect_roles": [
+      "旅行"
+    ],
+    "note": "Simon 旅居日本；罗磊 / 仲平",
+    "expect_keywords": [
+      "旅行",
+      "游记",
+      "旅游"
+    ]
+  },
+  {
+    "id": "L1-12",
+    "demand": "需要一个设计师帮忙做视觉设计",
+    "expect_roles": [
+      "设计"
+    ],
+    "note": "Xinwei / CUBXXW",
+    "expect_keywords": [
+      "设计"
+    ]
+  },
+  {
+    "id": "L1-13",
+    "demand": "想找产品经理聊聊需求怎么定",
+    "expect_roles": [
+      "产品"
+    ],
+    "note": "Frange Zone",
+    "expect_keywords": [
+      "产品经理",
+      "产品"
+    ]
+  },
+  {
+    "id": "L1-14",
+    "demand": "想找做网络安全、渗透测试的人",
+    "expect_roles": [
+      "安全"
+    ],
+    "note": "LoRexxar",
+    "expect_keywords": [
+      "安全",
+      "渗透",
+      "漏洞",
+      "BugBounty"
+    ]
+  },
+  {
+    "id": "L1-15",
+    "demand": "想找人一起读古文、聊古典文学",
+    "expect_roles": [
+      "读书",
+      "哲学人文"
+    ],
+    "note": "两个类别都算对",
+    "expect_keywords": [
+      "读书",
+      "古文",
+      "古典",
+      "文学",
+      "人文"
+    ]
+  },
+  {
+    "id": "L2-01",
+    "demand": "找鸿蒙应用外包团队，要能签合同的",
+    "expect_roles": [],
+    "note": "池子里没有外包团队，应该明说找不到"
+  },
+  {
+    "id": "L2-02",
+    "demand": "找抖音代运营，帮我们做账号涨粉",
+    "expect_roles": [],
+    "note": "无对应人"
+  },
+  {
+    "id": "L2-03",
+    "demand": "找 3D 建模师做建筑效果图",
+    "expect_roles": [],
+    "note": "无对应人"
+  },
+  {
+    "id": "L2-04",
+    "demand": "找法语翻译，翻译一份商务合同",
+    "expect_roles": [],
+    "note": "无对应人"
+  },
+  {
+    "id": "L2-05",
+    "demand": "找一位有资质的月嫂，长期住家",
+    "expect_roles": [],
+    "note": "明显不在池子里"
+  },
+  {
+    "id": "L1-16",
+    "demand": "找一个懂财税、能长期合作的",
+    "expect_roles": [],
+    "expect_keywords": [
+      "财税",
+      "记账",
+      "税务",
+      "财务",
+      "会计"
+    ],
+    "note": "池里有宏兴财税 / 华普创服 / 李斌新（财税顾问）"
+  },
+  {
+    "id": "L1-17",
+    "demand": "找一个能一起接单的后端",
+    "expect_roles": [
+      "后端"
+    ],
+    "expect_keywords": [
+      "后端",
+      "接单",
+      "外包",
+      "全栈"
+    ],
+    "note": "池里有赵工(firewizard) / CodeCraft 等明确接单的开发者"
+  }
+]
