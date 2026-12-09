@@ -9,7 +9,7 @@
 
 ## 关于
 
-- **作者**：夏光辉（[@xiaGuangHui1](https://github.com/xiaGuangHui1)）
+**作者**：夏光辉（[@xiaGuangHui1](https://github.com/xiaGuangHui1)）
 - **微信**：`XGH20000629`（加微信时备注：github-superopchub）
 - **网易邮箱**：`xgh20005@163.com`
 - **QQ邮箱**：`358362390@qq.com`
@@ -18,7 +18,7 @@
 **我们的能力如何被发现，正是这个项目想解决的问题**
 
 欢迎聊想法、提问题、指出设计漏洞。
-联系方式：加微信进superopchub兴趣群 和 邮箱长文深度沟通，邮箱每天都会看。
+沟通方式：加微信进superopchub兴趣群 和 邮箱长文深度沟通，邮箱每天都会看。
 
 ---
 
