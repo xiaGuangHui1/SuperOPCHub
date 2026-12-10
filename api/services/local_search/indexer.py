@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS docs (
     has_agent TEXT,        -- yes / no / unknown（站上有没有 AI 对话入口）
     status    TEXT,        -- unfetched / fetched / profiled / dead
     text      TEXT,        -- 原文（给片段用，不切词）
+    summary   TEXT,        -- 档案里的一句话（卡片第一行，和命中片段分开）
+    emails    TEXT,        -- 公开邮箱，逗号分隔
     updated_at TEXT
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(
@@ -105,6 +107,43 @@ def _collect() -> Dict[str, Dict[str, Any]]:
         if len(desc) > len(d["text"]):
             d["text"] = desc
 
+    # 2.5) 规则打标（tagger 产出）：覆盖 industry / filing / has_agent
+    tags = _load_json(DATA_DIR / "tags.json") or {}
+    for host, t in tags.items():
+        d = docs.get(host)
+        if not d:
+            continue
+        if t.get("filing") in ("personal", "company"):
+            d["filing"] = t["filing"]
+        if t.get("has_agent") in ("yes", "no"):
+            d["has_agent"] = t["has_agent"]
+        if t.get("industry"):
+            d["industry"] = t["industry"]
+
+    # 2.6) 档案（profiles.json）：摘要 / 服务声明 / 联系方式并入索引文本
+    profiles = _load_json(DATA_DIR / "profiles.json") or {}
+    for host, pr in profiles.items():
+        d = docs.get(host)
+        if not d:
+            continue
+        bits = [pr.get("summary") or ""]
+        svc = pr.get("services")
+        if isinstance(svc, list):
+            bits.extend(svc)
+        elif isinstance(svc, str) and svc:
+            bits.append(svc)
+        bits.extend(pr.get("skills") or [])
+        extra = " ".join(b for b in bits if b).strip()
+        if extra:
+            d["text"] = (extra + "\n" + (d["text"] or "")).strip()
+        if pr.get("summary"):
+            d["summary"] = pr["summary"]
+        if pr.get("industry") and not d.get("industry"):
+            d["industry"] = pr["industry"]
+        emails = ((pr.get("contacts") or {}).get("emails") or [])
+        if emails:
+            d["emails"] = emails
+
     # 3) 抓取文本（有就用，最长的那份保留）
     if TEXT_DIR.exists():
         for f in TEXT_DIR.glob("*.txt"):
@@ -127,8 +166,60 @@ def _collect() -> Dict[str, Dict[str, Any]]:
     return docs
 
 
+def _collect_from_pg() -> Dict[str, Dict[str, Any]]:
+    """从境内 Postgres 的 person_profiles 读（权威源）。
+
+    索引从这里建，而不是从 JSON —— 否则「改了档案、索引没跟上」就会打架。
+    连不上库（比如本地没开隧道）时调用方会回退到文件。
+    """
+    from db.pg import fetch_person_profiles
+
+    docs: Dict[str, Dict[str, Any]] = {}
+    for r in fetch_person_profiles():
+        host = r.get("host") or ""
+        if not host:
+            continue
+        services = r.get("services") or []
+        skills = r.get("skills") or []
+        evidence = r.get("evidence") or []
+        quotes = []
+        for e in evidence if isinstance(evidence, list) else []:
+            if isinstance(e, dict) and e.get("quote"):
+                quotes.append(str(e["quote"]))
+        text = "\n".join(
+            [r.get("summary") or ""] + [str(s) for s in services] + quotes
+        ).strip()
+        docs[host] = {
+            "host": host,
+            "url": r.get("url") or "",
+            "name": r.get("name") or "",
+            "role": "",
+            "skills": ", ".join(skills),
+            "industry": r.get("industry") or "",
+            "filing": (r.get("kind") or "unknown"),
+            "has_agent": r.get("has_agent") or "unknown",
+            "status": r.get("status") or "seed",
+            "text": text,
+            "summary": r.get("summary") or "",
+            "emails": r.get("emails") or [],
+        }
+    return docs
+
+
 def build() -> int:
-    docs = _collect()
+    # 权威源优先：Postgres 里的 person_profiles；连不上才回退到文件
+    try:
+        docs = _collect_from_pg()
+        if not docs:
+            raise RuntimeError("person_profiles 为空")
+        print(f"数据源：Postgres person_profiles（{len(docs)} 条）")
+    except Exception as e:
+        docs = _collect()
+        print(f"数据源：本地文件（回退原因：{type(e).__name__}: {str(e)[:60]}）")
+    # ⚠️ 删除通道：本人要求删掉的站，永远不再进索引
+    removed = _load_json(DATA_DIR / "removed.json") or {}
+    if removed:
+        docs = {h: d for h, d in docs.items() if h not in removed}
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     if DB_PATH.exists():
         DB_PATH.unlink()  # 全量重建：当前规模几千条，重建比增量安全
@@ -141,14 +232,14 @@ def build() -> int:
             (
                 d["host"], d["url"], d["name"], d["role"], d["skills"],
                 d["industry"], d["filing"], d["has_agent"], d["status"],
-                d["text"], now,
+                d["text"], d.get("summary") or "", ",".join(d.get("emails") or []), now,
             )
             for d in docs.values()
         )
         con.executemany(
             """INSERT OR REPLACE INTO docs
-               (host,url,name,role,skills,industry,filing,has_agent,status,text,updated_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+               (host,url,name,role,skills,industry,filing,has_agent,status,text,summary,emails,updated_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             rows,
         )
         # FTS 只存切好的词串；原文留在 docs.text 里给片段用

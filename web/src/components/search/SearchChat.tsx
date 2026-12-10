@@ -12,12 +12,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { FaPaperPlane } from "react-icons/fa";
+import { FaLink, FaPaperclip, FaPaperPlane, FaRobot, FaSpinner } from "react-icons/fa";
 import { motion } from "framer-motion";
 import { DemandCardView } from "./DemandCard";
+import { McpDialog } from "@/components/mcp/McpDialog";
 import {
   fetchDemandCard,
   searchLocal,
+  uploadAttachment,
   searchMatchesAgentStream,
   type DemandCard,
   type MatchResponse,
@@ -47,6 +49,59 @@ export function SearchChat({ onResults }: SearchChatProps) {
   const [inputValue, setInputValue] = useState("");
   const [busy, setBusy] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [hint, setHint] = useState("");
+  const [mcpOpen, setMcpOpen] = useState(false);
+
+  /** 上传附件 → 后端抽成文本 → 塞进输入框。
+   *  ⚠️ 不让用户自己复制粘贴 PDF 内容：抽正文这件事服务端做更准，
+   *     而且原文件会留档，出问题能回看。 */
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    setUploading(true);
+    setHint("");
+    try {
+      const r = await uploadAttachment(f);
+      if (r.text) {
+        setInputValue((v) => (v ? `${v}\n\n` : "") + r.text);
+        setHint(`已读入 ${r.filename}（${r.chars} 字），确认后点发送`);
+      } else {
+        setHint(r.note || "这个文件里没读到文字");
+      }
+    } catch (err) {
+      setHint(err instanceof Error ? err.message : "上传失败");
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
+  /** 粘贴链接：优先读剪贴板；不允许读时退化为手动粘贴。 */
+  const handlePasteLink = async () => {
+    try {
+      const t = (await navigator.clipboard.readText()).trim();
+      if (/^https?:\/\//i.test(t)) {
+        setInputValue((v) => (v ? `${v} ${t}` : t));
+        setHint("已插入剪贴板里的链接");
+      } else {
+        setHint("剪贴板里没有链接 —— 直接按 Cmd+V 粘进来也可以");
+      }
+    } catch {
+      setHint("浏览器不允许读剪贴板 —— 直接按 Cmd+V 粘进来即可");
+    }
+  };
+
+  // 输入框随内容长高（最多 6 行，再多就内部滚动）。
+  // ⚠️ 之前是单行 <input>：长文本横向滚动，用户只能看见末尾几个字。
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
+  }, [inputValue]);
 
   const push = (m: Msg) => setMessages((prev) => [...prev, m]);
 
@@ -266,31 +321,78 @@ export function SearchChat({ onResults }: SearchChatProps) {
         </div>
 
         <div className="border-t border-gray-100 p-3 sm:p-4 bg-gray-50">
-          <div className="flex gap-2 sm:gap-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-nowrap sm:items-end sm:gap-3">
             <input
-              type="text"
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  void handleSend();
-                }
-              }}
-              disabled={busy}
-              placeholder="搜人：说一句话，或者直接粘一个网址……"
-              className="flex-1 px-3 sm:px-4 py-2 sm:py-3 text-sm sm:text-base border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:opacity-60"
+              ref={fileRef}
+              type="file"
+              accept=".txt,.md,.csv,.json,.pdf,.doc,.docx,.png,.jpg,.jpeg"
+              className="hidden"
+              onChange={(e) => void handleFile(e)}
             />
-            <Button
-              onClick={() => void handleSend()}
-              disabled={!inputValue.trim() || busy}
-              className="bg-blue-500 hover:bg-blue-600 text-white px-4 sm:px-6 py-2 sm:py-3 rounded-xl transition-all duration-200 hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 flex-shrink-0"
-            >
-              <FaPaperPlane className="w-3 h-3 sm:w-4 sm:h-4" />
-            </Button>
+
+            {/* 手机第一行：输入框 + 发送（小飞机在输入框右边） */}
+            <div className="flex w-full items-end gap-2 sm:contents">
+              <textarea
+                ref={inputRef}
+                rows={1}
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                onKeyDown={(e) => {
+                  // Enter 发送，Shift+Enter 换行 —— 多行输入必须区分这两个
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void handleSend();
+                  }
+                }}
+                disabled={busy}
+                placeholder="搜人：说一句话，或者直接粘一个网址……"
+                className="w-full min-w-0 flex-1 h-11 max-h-11 sm:h-12 sm:max-h-12 sm:order-3 resize-none leading-relaxed px-3 sm:px-4 py-2 sm:py-3 text-sm sm:text-base border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:opacity-60 overflow-y-auto"
+              />
+              <Button
+                onClick={() => void handleSend()}
+                disabled={!inputValue.trim() || busy}
+                className="shrink-0 h-11 w-12 px-0 sm:h-12 sm:w-auto sm:px-6 py-2 sm:py-3 sm:order-4 bg-blue-500 hover:bg-blue-600 text-white rounded-xl transition-all duration-200 hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
+              >
+                <FaPaperPlane className="w-4 h-4" />
+              </Button>
+            </div>
+
+            {/* 手机第二行：附件 / 链接 / MCP */}
+            <div className="flex items-center gap-2 sm:contents">
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                disabled={busy || uploading}
+                title="上传需求文档（txt / md / pdf）"
+                className="shrink-0 w-10 h-10 sm:w-11 sm:h-11 sm:order-1 rounded-xl border border-gray-200 bg-white text-gray-500 hover:text-blue-500 hover:border-blue-300 flex items-center justify-center transition-colors disabled:opacity-50"
+              >
+                {uploading ? <FaSpinner className="w-4 h-4 animate-spin" /> : <FaPaperclip className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handlePasteLink()}
+                disabled={busy}
+                title="插入剪贴板里的网址"
+                className="shrink-0 w-10 h-10 sm:w-11 sm:h-11 sm:order-2 rounded-xl border border-gray-200 bg-white text-gray-500 hover:text-blue-500 hover:border-blue-300 flex items-center justify-center transition-colors disabled:opacity-50"
+              >
+                <FaLink className="w-4 h-4" />
+              </button>
+              {/* 2026-12-10：MCP 入口放在小飞机右边 —— 搜人的地方，顺手就能交给 agent。 */}
+              <button
+                type="button"
+                onClick={() => setMcpOpen(true)}
+                aria-label="给 Agent 用（MCP）"
+                title="给 Agent 用"
+                className="shrink-0 w-10 h-10 sm:w-11 sm:h-11 sm:order-5 rounded-xl border border-gray-200 bg-white text-gray-500 hover:text-blue-500 hover:border-blue-300 flex items-center justify-center transition-colors"
+              >
+                <FaRobot className="w-4 h-4" />
+              </button>
+            </div>
           </div>
+          {hint && <p className="mt-2 text-[11px] text-gray-500">{hint}</p>}
         </div>
       </div>
+      <McpDialog open={mcpOpen} onClose={() => setMcpOpen(false)} />
     </div>
   );
 }

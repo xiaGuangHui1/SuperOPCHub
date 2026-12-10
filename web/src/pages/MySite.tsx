@@ -73,7 +73,7 @@ function Empty() {
         <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center mb-4">
           <FaGlobe className="w-5 h-5 text-white" />
         </div>
-        <p className="font-semibold text-gray-800 mb-1.5">你还没加友链</p>
+        <p className="font-semibold text-gray-800 mb-1.5">你还没挂站</p>
         <p className="text-sm text-gray-500 leading-relaxed mb-5">
           填两个框、挂一段代码，你的站就进池子了 ——
           <strong className="text-gray-700">不用注册</strong>。
@@ -82,7 +82,7 @@ function Empty() {
         </p>
         <Link to="/record">
           <Button className="w-full bg-blue-500 hover:bg-blue-600 text-white gap-2">
-            加一条友链 <FaArrowRight className="w-3 h-3" />
+            去挂站 <FaArrowRight className="w-3 h-3" />
           </Button>
         </Link>
       </div>
@@ -170,7 +170,7 @@ function Registered({ rec, onReset }: { rec: MySiteRecord; onReset: () => void }
             <p className="text-xs text-gray-400">
               （还没写 —— 在{" "}
               <Link to="/record" className="text-blue-600 hover:underline">
-                友链页
+                挂站页
               </Link>{" "}
               补一句，找人的人最先看到它）
             </p>
@@ -244,12 +244,12 @@ export default function MySite() {
 
   return (
     <>
-      <PageMeta title="友链 - Super OPC Hub" description="加一条友链，让别人能找到你" />
+      <PageMeta title="我的站 - Super OPC Hub" description="挂上你的站，让别人能找到你" />
       <div className="min-h-screen bg-gradient-to-b from-blue-50 to-white pb-24">
         <Header />
         <main className="pt-20 px-4 sm:px-6">
           <div className="max-w-2xl mx-auto">
-            <h2 className="text-2xl sm:text-3xl font-bold text-gray-700 mb-2 text-center">友链</h2>
+            <h2 className="text-2xl sm:text-3xl font-bold text-gray-700 mb-2 text-center">我的站</h2>
             <p className="text-gray-500 text-center mb-6">你的站，在这儿被人搜到</p>
 
             {/* 返回 —— 靠左，紧贴卡片上方（和 `/record` 表单里那个返回同一个位置） */}
@@ -259,7 +259,7 @@ export default function MySite() {
                 className="inline-flex items-center gap-1.5 text-xs text-gray-400 hover:text-blue-600 transition-colors"
               >
                 <FaArrowLeft className="w-2.5 h-2.5" />
-                返回友链页
+                返回挂站页
               </Link>
             </div>
             {!loading &&

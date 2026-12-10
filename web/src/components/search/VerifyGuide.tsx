@@ -44,7 +44,7 @@ export function VerifyGuide({ snippet, busy, error, onVerify }: VerifyGuideProps
           ① 把这段挂到你自己的站上
         </p>
         <p className="text-xs text-gray-500 mb-3">
-          让你的 AI 帮你加就行 —— 就跟你说「把这行加到友链页（或页脚）」。
+          让你的 AI 帮你加就行 —— 就跟你说「把这行加进页脚（或关于页）」。
         </p>
 
         {/* ⭐ 预览 —— 光给代码，站主不知道自己挂的是什么。

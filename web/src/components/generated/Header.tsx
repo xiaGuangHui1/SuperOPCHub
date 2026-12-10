@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { FaGithub } from "react-icons/fa";
 
 export function Header() {
   return (
@@ -18,7 +19,18 @@ export function Header() {
           <h1 className="text-lg sm:text-2xl font-bold text-gray-900">Super OPC Hub</h1>
         </Link>
         <div className="flex items-center gap-3">
-          <span className="text-xs sm:text-sm text-gray-400 hidden sm:inline">搜索找到能胜任的人</span>
+          {/* 2026-12-10：底部「开源」tab 摘掉后，开源地址收到右上角一个外链。
+              指向公开仓库（AGPL），新标签打开，不打断正在找人的甲方。 */}
+          <a
+            href="https://github.com/xiaGuangHui1/SuperOPCHub"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="开源代码（GitHub）"
+            className="flex items-center gap-2 text-sm sm:text-base text-gray-500 hover:text-gray-900 transition-colors"
+          >
+            <FaGithub className="w-5 h-5 sm:w-6 sm:h-6" />
+            <span className="hidden sm:inline">开源</span>
+          </a>
           {/* ⚠️ 2026-10-15 摘掉右上角的「网站备案」链接。
               那个入口是**模拟备案**的遗留 —— 课程现在直接带学员走**真实备案**，
               模拟备案没有用途了。登记入口统一收在底部 tab「我的站」，

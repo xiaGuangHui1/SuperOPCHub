@@ -18,7 +18,7 @@ import queue
 import threading
 import traceback
 import logging
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -50,7 +50,7 @@ from services.search import agent as search_agent
 from services.search.agent import PoolSearcher
 from services.search.websearch import make_searcher
 from services.local_search import query as local_search
-from db.supabase import fetch_opc_profiles, save_demand_profile, save_conversation_message
+from db.pg import fetch_opc_profiles, save_demand_profile, save_conversation_message
 from db.records import fetch_records  # 旧链路（chat-v2）还在用
 from db import records as records_db
 from db import projects as projects_db
@@ -97,11 +97,49 @@ def _search_records() -> list:
         )
     return records
 
+from contextlib import asynccontextmanager
+
+
+@asynccontextmanager
+async def _lifespan(_app):
+    """启动 MCP 的 session manager。
+
+    ⚠️ FastMCP 的 streamable HTTP 需要一个常驻的 task group；
+       用 app.mount 挂进来时，子应用的 lifespan 不会自己跑，必须在这里带起来，
+       否则每个 MCP 请求都会 500（Task group is not initialized）。
+    """
+    cm = None
+    try:
+        from services.mcp_server import mcp as _mcp
+
+        cm = _mcp.session_manager.run()
+        await cm.__aenter__()
+    except Exception as _e:  # noqa: BLE001
+        logger.warning("MCP session manager 未启动：%s", _e)
+    try:
+        yield
+    finally:
+        if cm is not None:
+            await cm.__aexit__(None, None, None)
+
+
 app = FastAPI(
     title="Super OPC Hub API",
     description="AI 驱动的需求提取与 OPC 精准匹配服务",
     version="0.2.0",
+    lifespan=_lifespan,
 )
+
+# ── MCP：把「找人」暴露成 agent 可直接调用的工具（streamable HTTP，无状态）──
+# 客户端配置：url = https://<域名>/mcp
+# 装了 mcp 包才有；没装也不影响主站，只是这个入口不存在。
+try:
+    from services.mcp_server import streamable_app as _mcp_app
+
+    app.mount("/mcp", _mcp_app)
+    logger.info("MCP 已挂载：/mcp")
+except Exception as _e:  # noqa: BLE001
+    logger.warning("MCP 未启用：%s", _e)
 
 
 def _user_confirmed_demand(messages: list) -> bool:
@@ -255,6 +293,67 @@ def search_local(
         q=q, industry=industry, filing=filing,
         has_agent=agent, status=status, page=page, size=size,
     )
+
+
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10MB：需求文档够用，再大就该让人自己精简
+
+
+@app.post("/api/upload")
+async def upload_attachment(file: UploadFile = File(...)):
+    """上传一份需求材料，抽成纯文本交回前端（塞进输入框）。
+
+    为什么要在服务端抽：
+      · 浏览器里读 PDF/Word 要么装库、要么不准；服务端一行代码的事
+      · 原文件留档（data/uploads/），将来出问题能回看用户到底给了什么
+
+    支持：txt / md / csv / json / pdf。图片和 docx 暂不支持，会明确告知。
+    """
+    import uuid
+    from pathlib import Path
+
+    raw = await file.read()
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="文件超过 10MB，请精简后再传")
+
+    name = (file.filename or "upload").strip()[:120]
+    suffix = Path(name).suffix.lower()
+    up_dir = Path(__file__).resolve().parent / "data" / "uploads"
+    up_dir.mkdir(parents=True, exist_ok=True)
+    saved = up_dir / f"{uuid.uuid4().hex[:8]}-{name}"
+    saved.write_bytes(raw)
+
+    text, note = "", ""
+    try:
+        if suffix in (".txt", ".md", ".csv", ".json", ".log"):
+            text = raw.decode("utf-8", errors="ignore")
+        elif suffix == ".pdf":
+            try:
+                import io
+
+                from pypdf import PdfReader
+
+                reader = PdfReader(io.BytesIO(raw))
+                text = "\n".join((p.extract_text() or "") for p in reader.pages[:30])
+            except Exception as e:
+                note = f"PDF 解析失败：{type(e).__name__}"
+        elif suffix in (".png", ".jpg", ".jpeg", ".webp"):
+            note = "图片暂不支持自动识别，请把图里的关键文字打出来"
+        elif suffix in (".doc", ".docx"):
+            note = "Word 暂不支持，请另存为 PDF 或直接粘贴文字"
+        else:
+            note = f"不支持的文件类型 {suffix or '（无扩展名）'}"
+    except Exception as e:
+        note = f"读取失败：{type(e).__name__}"
+
+    text = text.strip()[:8000]
+    return {
+        "ok": bool(text) or not note,
+        "filename": name,
+        "chars": len(text),
+        "text": text,
+        "note": note,
+        "saved_as": str(saved.relative_to(Path(__file__).resolve().parent)),
+    }
 
 
 @app.post("/api/feedback")
@@ -514,7 +613,7 @@ def debug_match():
     result = {"status": "ok", "opc_count": 0, "errors": []}
 
     try:
-        from db.supabase import fetch_opc_profiles
+        from db.pg import fetch_opc_profiles
         opc_profiles = fetch_opc_profiles()
         result["opc_count"] = len(opc_profiles)
         if opc_profiles:

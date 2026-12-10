@@ -93,13 +93,13 @@ export function SiteWall() {
             这里还是空的。 <strong className="text-gray-800">第一个可以是你。</strong>
           </p>
           <p className="text-xs text-gray-400 mb-5 leading-relaxed">
-            加了友链，你的站就会出现在这儿 ——
+            挂了站，你的站就会出现在这儿 ——
             <br />
             也出现在别人搜人的结果里。
           </p>
           <Link to="/record">
             <Button className="bg-blue-500 hover:bg-blue-600 text-white gap-2">
-              加一条友链 <FaArrowRight className="w-3 h-3" />
+              去挂站 <FaArrowRight className="w-3 h-3" />
             </Button>
           </Link>
         </div>

@@ -16,16 +16,43 @@ from services.search import prompts, readsite
 MAX_INPUT_CHARS = 2000
 
 
+def _structured(messages, model, base_tokens: int = 2000):
+    """结构化输出 + 截断自动重试。
+
+    ⚠️ DeepSeek 在 max_tokens 用尽时不会报"超长"，而是返回半截 JSON，
+       instructor 抛 "The output is incomplete due to a max_tokens length limit"。
+       复盘：默认值 1024 是给一句话需求的，用户输入一大段就直接截断。
+       这里把基础额度提到 2000，撞上截断再翻倍重试一次。
+    """
+    try:
+        return structured_completion(
+            messages=messages,
+            response_model=model,
+            temperature=0.2,
+            max_tokens=base_tokens,
+            max_retries=1,
+        )
+    except Exception as e:
+        if "max_tokens" in str(e).lower():
+            return structured_completion(
+                messages=messages,
+                response_model=model,
+                temperature=0.2,
+                max_tokens=base_tokens * 2,
+                max_retries=1,
+            )
+        raise
+
+
 def _from_text_only(typed: str) -> DemandCardOut:
     """只用他说的话出一张卡。"""
-    card = structured_completion(
-        messages=[
+    card = _structured(
+        [
             {"role": "system", "content": prompts.DEMAND_CARD_SYSTEM},
             {"role": "user", "content": typed},
         ],
-        response_model=DemandCard,
-        temperature=0.2,
-        max_retries=1,
+        DemandCard,
+        base_tokens=2000,
     )
     return DemandCardOut(
         target=(card.target or "").strip(),
@@ -82,14 +109,13 @@ def make_demand_card(text: str) -> DemandCardOut:
         f"站上读到的正文（可能夹着导航、页脚之类的杂讯，"
         f"你要从里面读出这个人实际做过什么）：\n{read.text}"
     )
-    result = structured_completion(
-        messages=[
+    result = _structured(
+        [
             {"role": "system", "content": prompts.DEMAND_CARD_FROM_SITE_SYSTEM},
             {"role": "user", "content": payload},
         ],
-        response_model=DemandCardFromSite,
-        temperature=0.2,
-        max_retries=1,
+        DemandCardFromSite,
+        base_tokens=2400,
     )
 
     return DemandCardOut(

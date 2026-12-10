@@ -31,7 +31,7 @@ import { submitRecord, verifyRecord } from "@/lib/api";
 import { saveMySiteId } from "@/lib/mySite";
 import { VerifyGuide } from "@/components/search/VerifyGuide";
 import { SiteWall } from "@/components/wall/SiteWall";
-import { FaCheckCircle, FaArrowRight, FaArrowLeft, FaPlus, FaHammer, FaGlobe } from "react-icons/fa";
+import { FaCheckCircle, FaArrowRight, FaArrowLeft, FaPlus, FaGlobe } from "react-icons/fa";
 
 export default function Record() {
   const [url, setUrl] = useState("");
@@ -112,34 +112,24 @@ export default function Record() {
   return (
     <>
       <PageMeta
-        title="加一条友链 - Super OPC Hub"
+        title="挂站 - Super OPC Hub"
         description="在你自己的站上挂一条，让别人能找到你"
       />
       <div className="min-h-screen bg-gradient-to-b from-blue-50 to-white pb-24">
         <Header />
         <main className="pt-20 px-4 sm:px-6">
           <div className="max-w-2xl mx-auto">
-            <h2 className="text-2xl sm:text-3xl font-bold text-gray-700 mb-2 text-center">友链</h2>
+            <h2 className="text-2xl sm:text-3xl font-bold text-gray-700 mb-2 text-center">挂站</h2>
             <p className="text-gray-500 text-center mb-6">在你自己的站上挂一条 —— 让别人能找到你</p>
 
             {/* ⭐ 主体是下面的【网站墙】。表单默认收起 ——
                 先让人看到"这里已经有人在"，才更可能放下戒备去加。
 
-                三个入口，各管一类人：
-                  建站教程      →  还没站的人
+                两个入口（2026-12-10 删掉「建站教程」——建站已经在底部第一个 tab）：
                   我也要加一条   →  有站、还没加的人
-                  我的友链状态   →  加过的人（没加的话，那一页会引导他加） */}
+                  我的站状态   →  加过的人（没加的话，那一页会引导他加） */}
             {!open && !submitted && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-6">
-                <Link to="/build">
-                  <Button
-                    variant="outline"
-                    className="w-full gap-1.5 border-dashed border-gray-300 text-gray-600 hover:border-blue-400 hover:text-blue-600 text-xs sm:text-sm"
-                  >
-                    <FaHammer className="w-3 h-3 flex-shrink-0" />
-                    建站教程
-                  </Button>
-                </Link>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-6">
                 <Button
                   onClick={() => setOpen(true)}
                   variant="outline"
@@ -154,7 +144,7 @@ export default function Record() {
                     className="w-full gap-1.5 border-dashed border-gray-300 text-gray-600 hover:border-blue-400 hover:text-blue-600 text-xs sm:text-sm"
                   >
                     <FaGlobe className="w-3 h-3 flex-shrink-0" />
-                    我的友链状态
+                    我的站状态
                   </Button>
                 </Link>
               </div>
@@ -202,7 +192,7 @@ export default function Record() {
                   placeholder="比如：我做小程序外包 / 我在找一个能长期合作的后端"
                 />
                 <p className="text-[11px] text-gray-400 leading-relaxed">
-                  这一句会显示在你的资料页上 —— 别人点你的友链进来，第一眼看到的就是它。
+                  这一句会显示在你的资料页上 —— 别人点你的站进来，第一眼看到的就是它。
                   <br />
                   （名字、技能这些不用填，我们会从你的站上读。）
                 </p>
@@ -244,7 +234,7 @@ export default function Record() {
                   </Button>
                   <p className="text-[11px] text-gray-400 leading-relaxed">
                     提交之后还要做一步：把这段挂到你自己的站上 ——
-                    放在友链页最好，没有友链页就放页脚。
+                    放页脚或关于页最好，哪儿顺手放哪儿。
                     <br />
                     你的资料会出现在搜索结果里 —— 想下线，把那段代码删掉就行。
                   </p>
@@ -263,7 +253,7 @@ export default function Record() {
                       </p>
                       <Link to="/my-site">
                         <Button className="bg-blue-500 hover:bg-blue-600 text-white gap-2">
-                          看看我的友链状态 <FaArrowRight className="w-3 h-3" />
+                          看看我的站状态 <FaArrowRight className="w-3 h-3" />
                         </Button>
                       </Link>
                     </div>

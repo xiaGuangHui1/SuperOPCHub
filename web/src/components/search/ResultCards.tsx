@@ -128,7 +128,11 @@ function CandidateCard({ c, index, query }: { c: Candidate; index: number; query
           <p className="text-xs font-semibold text-gray-500 mb-1.5">他做过什么</p>
           <ul className="space-y-1">
             {c.facts.map((f, i) => (
-              <li key={i} className="text-xs sm:text-sm text-gray-700 leading-relaxed">
+              <li
+                key={i}
+                // 长 URL / 长串会顶破卡片：允许任意处断行，并且最多三行
+                className="text-xs sm:text-sm text-gray-700 leading-relaxed line-clamp-3 [overflow-wrap:anywhere]"
+              >
                 · {f}
               </li>
             ))}
@@ -193,26 +197,12 @@ function CandidateCard({ c, index, query }: { c: Candidate; index: number; query
 }
 
 export function ResultCards({ data }: { data: MatchResponse }) {
-  const { candidates, note, notice, pool, trace, source } = data;
+  const { candidates, note, notice, trace, source } = data;
   const matchCount = candidates.filter((c) => !c.verdict || c.verdict === "match").length;
   const uncertainCount = candidates.length - matchCount;
 
   return (
     <div className="w-full max-w-5xl mx-auto mt-6 sm:mt-8 px-2 sm:px-6">
-      {/* ⚠️ 测试池横幅 —— 故意做得刺眼：
-          用测试池时池子里有"抓来的、本人不知道自己在池子里"的人，
-          这条横幅是**防止上线时忘了关**的第二道保险（第一道在后端日志）。 */}
-      {pool === "test" && (
-        <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3">
-          <p className="text-xs text-amber-800 leading-relaxed">
-            <strong>⚠️ 正在用「测试池」</strong> —— 里面混着从网上抓来的站，
-            <strong>那些人不知道自己在池子里</strong>。只用于本地自测，不能对外。
-            <br />
-            上线要设 <code className="bg-amber-100 px-1 rounded">SEARCH_POOL=prod</code>。
-          </p>
-        </div>
-      )}
-
       {/* Agent 的轨迹 —— 默认收起，想看得见"它是怎么找的"再展开 */}
       {trace && trace.length > 0 && (
         <details className="mb-4 rounded-xl border border-gray-200 bg-white px-4 py-3">

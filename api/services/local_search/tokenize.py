@@ -26,6 +26,27 @@ try:  # jieba 是可选依赖：没装就退化成「单字 + 双字」，仍能
 except Exception:  # pragma: no cover
     _HAS_JIEBA = False
 
+# 领域同义词：中文词 ↔ 站上常用的英文/缩写写法。
+# 不是拍脑袋：实测「钱包 开发」命中 0，因为站主写的是 wallet；
+# 「智能合约」只命中 1 个，因为多数人写的是 solidity。
+# 这些是稳定的领域对应关系，不进 lessons.json（那本是反馈学出来的，混在一起会分不清来源）。
+DOMAIN_SYNONYMS = {
+    "钱包": ["wallet"],
+    "区块链": ["blockchain"],
+    "以太坊": ["ethereum", "eth"],
+    "智能合约": ["solidity", "contract"],
+    "合约": ["contract", "solidity"],
+    "去中心化": ["decentralized", "web3"],
+    "公链": ["blockchain", "layer1"],
+    "合约审计": ["audit", "auditing"],
+    "浏览器插件": ["extension", "chrome"],
+    "小程序": ["miniprogram", "wechat"],
+    "前端": ["frontend", "front-end"],
+    "后端": ["backend", "back-end"],
+    "设计": ["design"],
+    "摄影": ["photography", "photo"],
+}
+
 # 停用词：检索里没有区分度，进了索引只会拉低精度
 STOP = {
     # 虚词
@@ -35,6 +56,9 @@ STOP = {
     # 需求句里的高频动词/语气词 —— 它们出现在每句话里，做检索词没有区分度
     "会", "做", "要", "找", "想", "能", "帮", "给", "让", "把", "被", "得",
     "需要", "帮我", "请问", "有没有", "一些", "一下", "的人", "个人",
+    # 岗位/通用词：几乎每个技术站都有，命中所有人等于没筛
+    "开发", "工程师", "程序员", "技术", "工作", "项目", "公司", "团队",
+    "需求", "服务", "岗位", "人员", "相关", "方向", "经验", "岗位",
     "the", "a", "an", "and", "or", "of", "to", "in", "for",
 }
 

@@ -89,3 +89,21 @@
 .opacity-0:not([class*="animate-"]):not([class*="group-hover"]):not([class*="opacity-100"]):not([class*="pointer-events-none"]) {
   pointer-events: none;
 }
+
+
+/* ── 移动端适配 ───────────────────────────────────────── */
+@layer utilities {
+  /* iPhone 等带底部安全区的机型：底部导航垫高，避免被小横条盖住 */
+  .safe-area-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+/* iOS 上输入框字号 <16px 会在聚焦时自动放大页面 */
+@media (max-width: 640px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}

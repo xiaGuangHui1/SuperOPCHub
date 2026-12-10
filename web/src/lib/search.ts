@@ -223,6 +223,8 @@ interface LocalHit {
   has_agent: string;
   status: string;
   snippet: string;
+  summary?: string;
+  emails?: string[];
   score: number | null;
 }
 
@@ -233,6 +235,24 @@ interface LocalHit {
  *   先查本地（毫秒级、不花钱）；本地不够才去全网（慢、要额度）。
  *   这就是「画像缓存优先」的第一版。
  */
+/**
+ * 把「摘要 + 片段」整理成两行事实。
+ *
+ * 实测踩的坑：片段是「摘要 + 正文」拼出来的，卡片上会看到同一句话连着出现两遍，
+ * 第二遍后面还拖着导航文字（「关于我 - xxx's Blog Run git clone https://…」）。
+ * 所以：片段里如果已经包含摘要，就把摘要那一段剪掉，剩下的太短就整条不要。
+ */
+function factsOf(summary?: string, snippet?: string): string[] {
+  const a = (summary || "").trim();
+  let b = (snippet || "").trim();
+  if (a && b) {
+    if (b.startsWith(a)) b = b.slice(a.length);
+    else if (b.includes(a)) b = b.replace(a, " ");
+  }
+  b = b.replace(/^[\s·，。、,.:：\-–—|]+/, "").replace(/\s+/g, " ").trim();
+  return [a, b.length >= 8 ? b : ""].filter(Boolean).slice(0, 2);
+}
+
 export async function searchLocal(q: string, size = 8): Promise<MatchResponse> {
   const params = new URLSearchParams({ q, size: String(size) });
   const res = await fetch(`${API_BASE}/api/search/local?${params}`);
@@ -245,11 +265,12 @@ export async function searchLocal(q: string, size = 8): Promise<MatchResponse> {
     name: it.name || it.host,
     role: it.role || "",
     url: it.url,
-    // 片段就是证据：它来自原文，不是模型编的
-    facts: it.snippet ? [it.snippet] : [],
+    // ⭐ 两段分开：第一行是「他是谁」（档案摘要），第二行是「命中的原文片段」。
+    //    之前只给片段，客户看到的常常是一句技术笔记（「…读取密钥…」），不像证据。
+    facts: factsOf(it.summary, it.snippet),
     match_reason: "",
     kind: it.filing === "company" ? "公司" : it.filing === "personal" ? "个人" : "",
-    contact: [],
+    contact: it.emails ?? [],
     // 只有关键词命中、没有读站判断 → 一律「证据不足」，别假装确定
     verdict: "uncertain",
     gaps: it.snippet ? [] : ["只有站名和标签，还没读到正文"],
@@ -287,4 +308,22 @@ export async function sendFeedback(p: FeedbackPayload): Promise<void> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(p),
   });
+}
+
+
+/** 上传一份需求材料，拿回抽好的纯文本（塞进输入框）。 */
+export interface UploadResult {
+  ok: boolean;
+  filename: string;
+  chars: number;
+  text: string;
+  note: string;
+}
+
+export async function uploadAttachment(file: File): Promise<UploadResult> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`${API_BASE}/api/upload`, { method: "POST", body: form });
+  if (!res.ok) throw new Error(await readError(res));
+  return (await res.json()) as UploadResult;
 }
