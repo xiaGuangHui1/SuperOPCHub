@@ -10,8 +10,8 @@ export function Header() {
               底色即主色 #0e6b5c，和图本身一体，所以外框不再加 bg-*；
               细描边代替原来的大投影，跟苔绿皮肤的整体观感对齐。 */}
           <img
-            src="/logo.png?v=2"
-            srcSet="/logo.png?v=2 1x, /logo@2x.png?v=2 2x"
+            src="/logo.png?v=3"
+            srcSet="/logo.png?v=3 1x, /logo@2x.png?v=3 2x"
             alt="Super OPC Hub"
             className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl ring-1 ring-black/5 flex-shrink-0 object-cover"
           />
