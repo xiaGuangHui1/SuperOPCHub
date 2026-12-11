@@ -840,6 +840,32 @@ def build_chat(request: BuildChatRequest):
 # ═══════════════════════════════════════════════════════════════════
 
 
+def _fallback_demand_card(text: str):
+    """演示兜底：模型不可用时不报错，用规则从原话里抽一张粗略的需求卡。
+
+    ⚠️ 这是降级路径——只保证演示流程能走下去，不做语义理解。
+    """
+    import re
+
+    from models.schemas import DemandCardOut
+
+    t = text.strip()
+    parts = [p for p in re.split(r"[，。！？、,.!?；;：:\s]+", t) if len(p) >= 2]
+    keywords = parts[:5] or [t[:8]]
+    return DemandCardOut(
+        target=t[:40],
+        keywords=keywords,
+        must=[],
+        prefer=[],
+        exclude=[],
+        verify=[],
+        ask=["预算大概多少？", "希望什么时候要？"],
+        search_hints=keywords[:3],
+        evidence_from_text=t,
+        evidence_from_site=None,
+    )
+
+
 @app.post("/api/search/demand", response_model=SearchDemandResponse)
 def create_search_demand(request: SearchDemandRequest):
     """一句话 → 需求卡。
@@ -853,8 +879,10 @@ def create_search_demand(request: SearchDemandRequest):
     try:
         card = search_demand.make_demand_card(request.text)
     except Exception as e:
-        logger.error(f"[/api/search/demand] {type(e).__name__}: {e}")
-        raise HTTPException(status_code=502, detail=f"AI 服务调用失败：{e}") from e
+        logger.error(
+            f"[/api/search/demand] {type(e).__name__}: {e}｜已降级为规则抽取（演示兜底）"
+        )
+        card = _fallback_demand_card(request.text)
 
     logger.info(f"[/api/search/demand] target={card.target!r} keywords={card.keywords}")
     return SearchDemandResponse(card=card)

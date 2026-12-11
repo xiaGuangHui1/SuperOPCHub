@@ -6,15 +6,14 @@ export function Header() {
     <header className="fixed top-0 left-0 right-0 z-50 bg-white/80 backdrop-blur-md border-b border-gray-100">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between">
         <Link to="/" className="flex items-center gap-2 sm:gap-4">
-          {/* ⚠️ 2026-10-19：原来是个 `bg-gradient-to-br from-blue-500` 的方块 +
-              `<span>OPC</span>` 文字。换成品牌图（`public/logo.png`）——
-              图本身就是蓝底白字标，所以外框不再要 `bg-*`：
-              两个蓝叠在一起会有色差，还会把图压扁。 */}
+          {/* ⚠️ 2026-12-11：logo 换成苔绿底 + 白色公司图形标（原来是蓝底白字）。
+              底色即主色 #0e6b5c，和图本身一体，所以外框不再加 bg-*；
+              细描边代替原来的大投影，跟苔绿皮肤的整体观感对齐。 */}
           <img
             src="/logo.png"
             srcSet="/logo.png 1x, /logo@2x.png 2x"
             alt="Super OPC Hub"
-            className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl shadow-lg flex-shrink-0 object-cover"
+            className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl ring-1 ring-black/5 flex-shrink-0 object-cover"
           />
           <h1 className="text-lg sm:text-2xl font-bold text-gray-900">Super OPC Hub</h1>
         </Link>
