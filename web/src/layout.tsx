@@ -1,6 +1,7 @@
 import { Outlet, useLocation } from "react-router-dom";
 import { Link } from "react-router-dom";
 import { FaSearch, FaLink, FaHammer } from "react-icons/fa";
+import { ContactFab } from "./components/ContactFab";
 
 export function Layout() {
   const location = useLocation();
@@ -50,6 +51,7 @@ export function Layout() {
           沪ICP备2026067394号
         </a>
       </footer>
+      <ContactFab />
       {showNav && (
         <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-50 safe-area-bottom">
           <div className="max-w-7xl mx-auto flex items-center justify-around h-16">
