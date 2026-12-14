@@ -37,7 +37,7 @@ export function ContactFab() {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label="联系客服"
-        className="flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-3 text-sm font-medium text-white shadow-lg shadow-emerald-600/30 transition hover:bg-emerald-700 active:scale-95"
+        className="flex items-center gap-2 rounded-full bg-blue-600 px-4 py-3 text-sm font-medium text-white shadow-lg shadow-blue-600/30 transition hover:bg-blue-700 active:scale-95"
       >
         <FaWeixin className="h-5 w-5" />
         <span>联系客服</span>
