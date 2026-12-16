@@ -156,10 +156,16 @@ export async function fetchPublicProfile(id: string): Promise<import("./mySite")
     `/api/p/${id}`,
     "/data/people.json",
     (data) => {
-      const list = data as import("./mySite").PublicProfile[];
-      const found = list.find((p) => p.id === id);
-      if (!found) throw new Error("没有这个人");
-      return found;
+      // ⚠️ 两种形状：后端 `/api/p/{id}` 返回**单个对象**；
+      //    静态 `people.json` 是**全量数组**（要从数组里按 id 找）。
+      //    以前这里只按数组处理 → API 成功时 list.find 抛 TypeError →
+      //    被 catch 吞掉落进静态兜底 → 静态文件不在 → "Unexpected token '<'"。
+      if (Array.isArray(data)) {
+        const found = (data as import("./mySite").PublicProfile[]).find((p) => p.id === id);
+        if (!found) throw new Error("没有这个人");
+        return found;
+      }
+      return data as import("./mySite").PublicProfile;
     },
   );
 }
@@ -208,12 +214,27 @@ export async function fetchReadOnly<T>(
       const data = await res.json();
       return (pick ? pick(data) : data) as T;
     }
+    // 后端明确答复了 4xx + JSON（如 404「没有这个人」）—— 这是答案，不再兜底
+    if (
+      res.status >= 400 &&
+      res.status < 500 &&
+      (res.headers.get("content-type") || "").includes("json")
+    ) {
+      return Promise.reject(new Error(await readErrorDetail(res)));
+    }
   } catch {
-    /* 连不上后端 → 走静态 */
+    /* 连不上后端 / 响应不是 JSON → 走静态 */
   }
 
   const res = await fetch(staticPath);
   if (!res.ok) throw new Error("读不到数据");
-  const data = await res.json();
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    // 静态文件不在时，nginx 的 try_files 会兜底回 index.html（200 + text/html）——
+    // 别把 "Unexpected token '<'" 这种原始报错甩给用户
+    throw new Error("读不到数据");
+  }
   return (pick ? pick(data) : data) as T;
 }

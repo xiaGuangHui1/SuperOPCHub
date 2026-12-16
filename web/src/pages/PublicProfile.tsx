@@ -13,8 +13,8 @@
  */
 
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { FaCheckCircle, FaExternalLinkAlt, FaArrowRight, FaClock } from "react-icons/fa";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { FaCheckCircle, FaExternalLinkAlt, FaArrowRight, FaClock, FaArrowLeft } from "react-icons/fa";
 import { PageMeta } from "@/components/common/PageMeta";
 import { Header } from "@/components/generated/Header";
 import { Button } from "@/components/ui/button";
@@ -23,12 +23,32 @@ import { hostOf } from "@/components/search/ResultCards";
 import type { PublicProfile as PublicProfileType } from "@/lib/mySite";
 
 function Shell({ children }: { children: React.ReactNode }) {
+  const navigate = useNavigate();
+  // 返回 —— 左上角（卡片外面、主体之前、靠左），和 /record、/my-site、/build 的返回同一位置。
+  // 从网站墙 / 别人站上的徽章点进来，navigate(-1) 正好回到来的地方；
+  // 直接打开（没有上一页）时退回首页，别让按钮点了没反应。
+  const handleBack = () => {
+    if (window.history.length > 1) navigate(-1);
+    else navigate("/");
+  };
   return (
     <>
       <div className="min-h-screen bg-gradient-to-b from-blue-50 to-white pb-16">
         <Header />
         <main className="pt-20 px-4 sm:px-6">
-          <div className="max-w-2xl mx-auto">{children}</div>
+          <div className="max-w-2xl mx-auto">
+            <div className="mb-3">
+              <button
+                type="button"
+                onClick={handleBack}
+                className="inline-flex items-center gap-1.5 text-xs text-gray-400 hover:text-blue-600 transition-colors"
+              >
+                <FaArrowLeft className="w-2.5 h-2.5" />
+                返回
+              </button>
+            </div>
+            {children}
+          </div>
         </main>
       </div>
     </>
@@ -167,20 +187,6 @@ export default function PublicProfile() {
         ) : (
           <p className="text-xs text-gray-400 mb-4">（他还没写「希望别人为了什么找到他」）</p>
         )}
-
-        {/* 愿意怎么被联系 —— 这是**边界**，双方都该先知道 */}
-        <div className="mb-5">
-          {p.intents?.includes("business") ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-green-50 text-green-700 text-xs">
-              <FaCheckCircle className="w-2.5 h-2.5" />
-              也接受商业合作
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 text-xs">
-              只接受非商业交流
-            </span>
-          )}
-        </div>
 
         {/* ⭐ 联系他 —— 这一页最该被看见的东西。
             ⚠️ 邮箱是从他【自己的站上】读的，不是他填的。

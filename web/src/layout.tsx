@@ -72,7 +72,7 @@ export function Layout() {
               }`}
             >
               <FaSearch className="w-6 h-6" />
-              <span className="text-xs font-medium">搜站</span>
+              <span className="text-xs font-medium">搜索</span>
             </Link>
 
             <Link
@@ -82,7 +82,7 @@ export function Layout() {
               }`}
             >
               <FaLink className="w-6 h-6" />
-              <span className="text-xs font-medium">挂站</span>
+              <span className="text-xs font-medium">认证</span>
             </Link>
           </div>
         </nav>

@@ -26,7 +26,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { submitRecord, verifyRecord } from "@/lib/api";
 import { saveMySiteId } from "@/lib/mySite";
 import { VerifyGuide } from "@/components/search/VerifyGuide";
@@ -36,14 +35,6 @@ import { FaCheckCircle, FaArrowRight, FaArrowLeft, FaPlus, FaGlobe } from "react
 export default function Record() {
   const [url, setUrl] = useState("");
   const [lookingFor, setLookingFor] = useState("");
-  /**
-   * ⭐ **默认接受商业合作** —— 因为服务对象是 **OPC（一人公司）**：
-   *    他本来就是商业主体，来这儿的目的就是商业合作（项目 / 接单 / 合伙）。
-   *    "接受商业合作"不该是一个需要额外勾选的选项。
-   *
-   *    勾上这个 = **只接受非商业交流**（少数人：只想聊兴趣、不谈生意）。
-   */
-  const [interestOnly, setInterestOnly] = useState(false);
 
   /**
    * 表单是否展开。
@@ -76,7 +67,7 @@ export default function Record() {
       const res = await submitRecord({
         url: url.trim(),
         looking_for: lookingFor.trim(),
-        intents: interestOnly ? ["interest"] : ["interest", "business"],
+        intents: ["interest", "business"],
       });
       saveMySiteId(res.record.id); // 本地只记 id —— 状态以服务端为准
       setRecordId(res.record.id);
@@ -198,30 +189,6 @@ export default function Record() {
                 </p>
               </div>
 
-              {/* ── 愿意怎么被联系 ───────────────────────
-                  ⭐ **默认接受商业合作** —— 服务对象是 OPC，本来就是商业主体。
-                     勾上才是"只聊兴趣、不谈生意"（少数情况）。 */}
-              <div className="grid gap-2">
-                <Label>愿意怎么被联系？</Label>
-                <label className="flex items-start gap-2.5 cursor-pointer">
-                  <Checkbox
-                    checked={interestOnly}
-                    onCheckedChange={(v) => setInterestOnly(v === true)}
-                    disabled={submitted || submitting}
-                    className="mt-0.5"
-                  />
-                  <span className="text-sm text-gray-700 leading-relaxed">
-                    只接受<strong>非商业交流</strong>
-                    <span className="block text-[11px] text-gray-400 mt-1 leading-relaxed">
-                      勾上 = 只聊兴趣，不谈生意。
-                      <br />
-                      不勾 = <strong className="text-gray-500">也接受商业合作</strong>
-                      （项目 / 接单 / 合伙）—— 这是默认。
-                    </span>
-                  </span>
-                </label>
-              </div>
-
               {submitError && <p className="text-red-500 text-sm">{submitError}</p>}
               {!submitted && (
                 <>
@@ -260,9 +227,9 @@ export default function Record() {
                   ) : (
                     <>
                       <p className="text-sm text-gray-600 mb-4 leading-relaxed">
-                        还差一步 —— <strong className="text-gray-800">证明这个站是你的</strong>。
+                        还差最后一步：<strong className="text-gray-800">证明这个网站是你的</strong>。
                         <br />
-                        这样别人搜到你时，才知道那份资料是真的。
+                        按下面 3 步做，大约 2 分钟。通过后，别人搜到你时这份资料才算数。
                       </p>
                       <VerifyGuide
                         snippet={snippet}

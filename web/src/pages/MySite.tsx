@@ -113,12 +113,12 @@ function Pending({ rec, onVerified }: { rec: MySiteRecord; onVerified: (r: MySit
       <div className="bg-white rounded-2xl shadow-xl border border-gray-100 p-6">
         <div className="flex items-center gap-2 mb-1.5">
           <FaClock className="w-3.5 h-3.5 text-amber-500" />
-          <p className="text-sm font-semibold text-gray-800">还差最后一步</p>
+          <p className="text-sm font-semibold text-gray-800">还差最后一步：证明这个网站是你的</p>
         </div>
         <p className="text-xs text-gray-500 leading-relaxed mb-5">
           <span className="break-all">{rec.url}</span>
           <br />
-          把下面这段挂到你的网站页脚，证明这个站是你的。
+          按下面 3 步做，大约 2 分钟。
         </p>
         <VerifyGuide
           snippet={rec.snippet || ""}
@@ -175,14 +175,6 @@ function Registered({ rec, onReset }: { rec: MySiteRecord; onReset: () => void }
               补一句，找人的人最先看到它）
             </p>
           )}
-          <p className="text-xs text-gray-600 pt-1">
-            · 联系方式：
-            {rec.intents?.includes("business") ? (
-              <span className="text-green-700">也接受商业合作</span>
-            ) : (
-              <span className="text-gray-500">只接受非商业交流</span>
-            )}
-          </p>
           <p className="text-xs text-gray-600">
             · 联系邮箱：
             {rec.emails?.length ? (
