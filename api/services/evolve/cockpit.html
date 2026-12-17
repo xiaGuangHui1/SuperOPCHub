@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>SuperOPCHub · 组织驾驶舱</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5ef;color:#19352e;font:14px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;--green:#176c54;--rule:#dee4dc;--muted:#566960}button,input{font:inherit;cursor:pointer}button{color:inherit;background:none;border:0}button:focus-visible,input:focus-visible{outline:3px solid #da9338;outline-offset:2px}h1,h2,h3,p{margin:0}h1{font-size:30px;letter-spacing:-1px}h2{font-size:19px}h3{font-size:16px}p{color:var(--muted)}aside{background:#102e28;color:white;width:220px;position:fixed;inset:0 auto 0 0;padding:32px 18px;display:flex;flex-direction:column;gap:42px}
+.logo{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.6px;font-weight:650}.logo svg{width:32px;flex-shrink:0}nav{display:grid;gap:8px}nav button{display:flex;align-items:center;text-align:left;padding:13px 15px;gap:13px;color:#bfd0c9;border-radius:10px;font-weight:550}nav button:hover{background:#ffffff13}nav button.active{background:#dcf495;color:#122e21}nav svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.foot{margin-top:auto;border-top:1px solid #365049;padding:18px 10px 0;font-size:12px;color:#bbd2c8}.foot b{color:#ddf59b;font-weight:500}
+main{margin-left:220px;padding:30px clamp(20px,3.5vw,64px) 40px;max-width:1590px}.row,header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{margin-bottom:24px}.eyebrow{font:600 11px/1.7 ui-monospace,monospace;letter-spacing:1.5px;color:var(--green)}.small,small{font-size:12px;color:var(--muted)}.pill{display:inline-block;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:550;color:#24614c;background:#e6f2e6}.warn{color:#845516;background:#fff1d7}.bad{color:#963f33;background:#ffebe5}.plain{background:#eef0eb;color:var(--muted)}
+section{display:none}section.active{display:block}.grid{display:grid;gap:16px;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:18px}.split{grid-template-columns:minmax(0,1.14fr) minmax(0,1fr)}article{background:#fff;border:1px solid var(--rule);border-radius:16px;padding:22px;min-width:0}.metric{padding:18px 20px}.metric strong{display:block;font:550 36px/1.4 ui-rounded,"Helvetica Neue",sans-serif;letter-spacing:-1.5px;margin:6px 0}.metric strong span{font-size:17px;letter-spacing:0;color:#7e8b83;font-weight:400}.metric .row{color:#415f53;font-weight:600}
+.headline{background:#163e34;color:#fff;position:relative;overflow:hidden;margin-bottom:18px;padding:25px 28px;display:flex;align-items:center;justify-content:space-between;gap:18px}.headline:after{content:"";position:absolute;width:360px;height:360px;right:-120px;top:-190px;border-radius:50%;border:1px solid #baf3b428;box-shadow:0 0 0 22px #baf3b409,0 0 0 48px #baf3b409,0 0 0 78px #baf3b409,0 0 0 110px #baf3b409;pointer-events:none}.headline p{color:#d3e3d9;max-width:700px;margin-top:6px}.headline h2{font-size:22px}.headline .eyebrow{color:#cdea90;margin-bottom:7px}.primary{border-radius:9px;background:#def599;color:#173b2d;font-weight:650;padding:11px 18px;position:relative;z-index:1;white-space:nowrap}.primary:hover{background:#eaffb3}.action{font-weight:600;color:var(--green);padding:4px}
+.layers{display:grid;gap:7px;margin:17px 0 11px}.layers button{display:flex;align-items:center;gap:12px;text-align:left;border-radius:9px;border:1px solid transparent;padding:9px 12px;background:#f5f7f3;width:100%}.layers button:hover,.layers button.chosen{border-color:#72a28a;background:#e9f4ec}.idx{font:600 12px ui-monospace,monospace;color:#568372}.layers b{flex:1}.layers .pill{margin-left:auto}.hint{font-size:13px;min-height:64px;border-left:3px solid #94bb90;padding:8px 12px;background:#f8faf5;color:#46604f}
+.issue{padding:17px 0;border-bottom:1px solid var(--rule)}.issue:last-child{border:none;padding-bottom:0}.issue p{margin:5px 0}.issue h3{display:flex;align-items:center;gap:9px}.mark{width:9px;height:9px;border-radius:10px;background:#d99b40;display:inline-block;flex-shrink:0}.p0{background:#c95c4b}.p2{background:#76978b}
+details{border-top:1px solid var(--rule);padding:17px 0}details:first-of-type{margin-top:15px}summary{cursor:pointer;font-size:16px;font-weight:600}summary span{margin-left:8px}details p{margin:9px 0}details strong{color:var(--green);margin-right:10px}
+.bar{height:8px;border-radius:12px;background:#e6ece6;overflow:hidden;margin:9px 0 20px}.bar i{display:block;height:100%;background:#368a69;border-radius:12px}.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:15px 0}.chip{padding:14px;border:1px solid #d7e3d8;border-radius:9px;background:#f2f8ef}.chip.off{background:#f8f8f6;border-style:dashed;color:#78867e}.chip b{display:block;font-size:14px}.chip small{display:block;margin-top:4px}.range{accent-color:var(--green);width:100%;margin:16px 0}.mono{font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums}.spacer{margin-top:17px}.table{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:12px 14px 12px 0;border-bottom:1px solid var(--rule)}th{font-size:12px;color:var(--muted);font-weight:500}td:last-child{white-space:normal;min-width:134px}tr:last-child td{border:0}.sub{padding:12px 0}.logbar{display:flex;gap:10px;align-items:center;margin-top:16px}.logbar .bar{margin:0;flex:1}.legend{display:flex;gap:18px;align-items:center;margin-top:15px;flex-wrap:wrap}.legend button{padding:6px 12px;background:#eef2eb;border-radius:9px}.legend button.active{background:#184d3c;color:#fff}.note{background:#f5f7f0;padding:14px;border-radius:9px;margin:16px 0 0}.lower{margin:22px 0 0}
+@media(max-width:1080px){aside{width:185px;padding-inline:12px}.logo{font-size:16px}main{margin-left:185px;padding:22px}.grid{gap:12px}.metric{padding:14px}.split{grid-template-columns:1fr}.layers{grid-template-columns:1fr 1fr}.metric .row{gap:4px}.metric .pill{display:none}}
+@media(max-width:800px){aside{width:auto;position:static;gap:16px;padding:16px 18px}.foot{display:none}nav{display:flex;gap:6px;flex-wrap:wrap}nav button{padding:8px;font-size:13px;gap:5px}nav svg{display:none}main{margin:0;padding:18px 15px}.grid:not(.split){grid-template-columns:1fr 1fr}.layers{grid-template-columns:1fr}.headline{align-items:start;flex-direction:column;padding:20px}.metric strong{font-size:30px}article{padding:16px}.flow{grid-template-columns:1fr 1fr}h1{font-size:26px}header{gap:6px}.metric .small{font-size:11px}}
+</style>
+</head>
+<body>
+<aside>
+<div class="logo"><svg viewBox="0 0 36 36" fill="none" stroke="#dff697" stroke-width="2.4"><circle cx="18" cy="18" r="14"/><ellipse cx="18" cy="18" rx="6" ry="14" transform="rotate(40 18 18)"/><path d="M4 18h28"/><circle cx="28" cy="8" r="3.2" fill="#dff697"/></svg>SuperOPCHub</div>
+<nav aria-label="驾驶舱页面">
+<button data-go="home"><svg viewBox="0 0 24 24"><path d="M3 3h7v8H3zM14 3h7v5h-7zM3 15h7v6H3zM14 12h7v9h-7z"/></svg>系统总览</button>
+<button data-go="review"><svg viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>诊断与建议</button>
+<button data-go="sim"><svg viewBox="0 0 24 24"><path d="M5 4v11q0 5 5 5h8m-3-3 3 3-3 3M5 9h9q5 0 5-5m-3 2 3-3 3 3"/></svg>结构预演</button>
+<button data-go="usage"><svg viewBox="0 0 24 24"><path d="M4 21V11h3v10zm7 0V3h3v18zm7 0v-6h3v6z"/></svg>资源与任务</button>
+</nav>
+<div class="foot"><b>●　私人本地快照</b><br>不联网 · 不写入生产系统<br>由夜间研究任务更新</div>
+</aside>
+<main>
+<header><div><div class="eyebrow">SUPER OPC HUB　 /　研究与治理</div><h1 id="title">系统总览</h1></div><div class="small" id="stamp"></div></header>
+<section id="home">
+<article class="headline"><div><div class="eyebrow" id="headlineLabel"></div><h2 id="focus"></h2><p id="evidence"></p></div><button data-go="review" class="primary">查看诊断 →</button></article>
+<div class="grid" id="metrics"></div>
+<div class="grid split">
+<article><div class="row"><h2>六层运行状态</h2><small>点选查看证据</small></div><div id="layers" class="layers"></div><div class="hint" id="hint" aria-live="polite"></div></article>
+<article><div class="row"><h2>待核对事项</h2><button data-go="review" class="action">全部建议 ↗</button></div><div id="top"></div></article>
+</div>
+</section>
+<section id="review">
+<article><div class="row"><h2>结构调整提案</h2><span class="pill warn">待人工审核</span></div><p class="sub">根据本次快照自动生成。展开查看依据、验收和撤回方法。所有提案均未执行。</p><div class="legend" id="filters"><button data-filter="all" class="active">全部</button><button data-filter="0">优先处理</button><button data-filter="1">需要核对</button><button data-filter="2">观察</button></div><div id="all"></div></article>
+<article class="spacer"><h2>数据边界</h2><p class="sub" id="coverage"></p><p>合成题只检验评分逻辑。固定验证样本反复使用，无法证明真实匹配改善。治理情景只验证本地分类规则。</p></article>
+</section>
+<section id="sim">
+<article><div class="row"><h2>如果先复核证据，再做算法实验？</h2><span class="pill warn">模拟 · 不会生效</span></div><p class="sub">将评价研究移到自主实验之前，治理检查和目标观察始终优先。拖动滑块，比较有限时间内可完成的任务。</p>
+<div class="row"><label for="budget">模拟可用时间</label><strong id="budgetLabel" class="mono"></strong></div><input type="range" id="budget" class="range" min="0" step="1"><div class="row"><small>0 秒</small><button class="action" id="reset">恢复示例预算</button><small id="full"></small></div></article>
+<div class="legend" id="presets"></div><div class="grid split spacer"><article><h2>当前顺序</h2><div id="current"></div></article><article><h2>评价优先</h2><div id="proposed"></div></article></div>
+<article><h2>预演结论</h2><p id="difference" class="sub" aria-live="polite"></p><p class="small">按今日各模块累计耗时估算，可用时间不够就跳过该项继续尝试下一项。含重复运行与缓存读取。复用资料的耗时不能代表重新采集。未测得耗时的任务不参与。模拟不预测搜索质量。</p></article>
+</section>
+<section id="usage"><div class="grid split"><article><h2>今日资源额度</h2><div class="spacer" id="bars"></div><small>只覆盖受调度的本机研究。预留输出额度与实际消耗有差异。</small></article><article><h2>近 14 次日结</h2><div id="history"></div><p class="note small">长度代表任务耗时，右侧为模型请求次数。缺失的日期不会按零补齐。</p></article></div>
+<article><h2>任务记录</h2><div class="table"><table><thead><tr><th>任务</th><th>结果日期</th><th>调度次数</th><th>用时</th><th>模型请求</th><th>执行情况</th></tr></thead><tbody id="jobs"></tbody></table></div></article></section>
+<p class="lower small" id="bottom"></p>
+</main>
+<script type="application/json" id="snapshot">__DATA__</script>
+<script>
+"use strict";
+const el=id=>document.getElementById(id),put=(id,t)=>el(id).textContent=t
+const D=JSON.parse(el('snapshot').textContent), T=D.tasks,L=D.live,G=T.goals.info,M=T.metric_audit.info,A=D.issues
+const escapeText=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const fmt=x=>x==null?'—':x.toLocaleString('zh-CN',{maximumFractionDigits:3})
+const html=(k,s)=>el(k).innerHTML=s
+const pill=(s,c='')=>'<span class="pill '+c+'">'+escapeText(s)+'</span>'
+function go(key){
+ document.querySelectorAll('section').forEach(n=>n.classList.toggle('active',n.id===key))
+ document.querySelectorAll('nav button').forEach(b=>{b.classList.toggle('active',b.dataset.go===key);if(b.dataset.go===key)put('title',b.textContent)})
+ window.scrollTo(0,0)
+}
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go))
+go('home')
+put('stamp','快照生成于 '+D.stamp.slice(0,16).replace('T',' ')+' · 北京时间')
+put('bottom','本地只读　 /　研究日 '+D.date+'　 /　'+(L?'线上汇总截至 '+L.day+'，统计窗口为近 30 天。':'线上汇总未取得，缺失值显示为 —。'))
+put('headlineLabel',D.blocked?'优先处理　/　检查异常':'本轮诊断　/　'+A.length+' 项待核对')
+put('focus',A[0]?.title||'当前未触发诊断规则')
+put('evidence',A[0]?.why||'现有检查范围有限，不能据此认定合作效果已提升。')
+const metrics=[['搜索请求',L?.searches,null,'线上','近 30 天 · 非独立用户'],['留出反馈',L?.holdout,20,'线上','进入排序审核的样本门槛'],['到期观察',G.mature,G.enrolled,'自愿登记','30 天观察期 · 到期 / 登记'],['本地治理',D.governance[0],D.governance[1],'模拟','通过情景 / 全部情景']]
+html('metrics',metrics.map(([name,v,cap,tag,desc])=>'<article class="metric"><div class="row">'+name+pill(tag,'plain')+'</div><strong>'+fmt(v)+(cap==null?'':'<span> / '+fmt(cap)+'</span>')+'</strong><div class="small">'+desc+'</div></article>').join(''))
+const stats=['autopilot','designer','research'].filter(k=>T[k].info.after)
+const zero=stats.filter(k=>!T[k].info.wins&&!T[k].info.losses)
+const reg=stats.some(k=>T[k].info.losses)
+const layers=[
+ ['业务执行',!L?'缺数据':L.day!==D.date?'历史数据':L.errors?'有失败':L.holdout<20?'反馈不足':'可复查',L?'线上 '+L.searches+' 次搜索，'+L.empty+' 次为空，'+L.errors+' 次失败，收到 '+L.votes+' 条反馈。':'没有可核对的线上汇总。'],
+ ['算法研究',reg?'出现退步':stats.length===0?'缺数据':zero.length===stats.length?'效果持平':'待审核',stats.map(k=>T[k].name+' 前三命中 '+T[k].info.before.hits+' → '+T[k].info.after.hits+' / '+T[k].info.after.positive).join('；')||'缺少验证报告。'],
+ ['评价体系',M.fragile==null?'缺数据':M.fragile?'需复核':'已检查',M.fragile==null?'未获得报告。':'本地 '+M.hits+' 条命中有 '+M.fragile+' 条只靠一个触发词。虚构对照题误报 '+M.old_false+'/'+M.other+' → '+M.new_false+'/'+M.other+'，无法外推线上结果。'],
+ ['目标研究',G.mature==null?'缺数据':G.mature?'观察中':'待积累',G.enrolled==null?'没有可用观察汇总。':'自愿登记 '+G.enrolled+' 项，30 天到期 '+G.mature+' 项。未回复保留为未知。'],
+ ['价值与治理',D.governance[0]===D.governance[1]&&D.governance[1]?'通过':'异常','本地情景分类通过 '+D.governance.join('/')+'。不代表生产环境已配置发布验签。'],
+ ['资源调度',Object.values(T).some(x=>['deferred','skipped','failed'].includes(x.state))?'受限':'已运行','研究任务累计 '+D.usage.seconds+' 秒，请求 '+D.usage.calls+' 次。个人复盘与线上服务另计。']]
+html('layers',layers.map(([title,status],i)=>'<button data-layer="'+i+'"><span class="idx">0'+(i+1)+'</span><b>'+title+'</b>'+pill(status,['通过','已运行','已检查'].includes(status)?'':status==='异常'?'bad':'warn')+'<span>›</span></button>').join(''))
+const bs=el('layers').querySelectorAll('button')
+bs.forEach((b,i)=>b.onclick=()=>{bs.forEach(v=>v.classList.toggle('chosen',v===b));put('hint',layers[i][2])});bs[0].click()
+html('top',A.slice(0,3).map(x=>'<div class="issue"><h3><i class="mark p'+x.priority+'"></i>'+escapeText(x.title)+'</h3><p>'+escapeText(x.plan)+'</p></div>').join('')||'<p class="note">暂无待核对事项</p>')
+const priorities=['优先处理','需要核对','观察']
+function filter(f){
+ el('filters').querySelectorAll('button').forEach(b=>b.classList.toggle('active',f===b.dataset.filter))
+ html('all',A.filter(x=>f==='all'||String(x.priority)===f).map((x,i)=>'<details '+(i===0?'open':'')+'><summary>'+escapeText(x.title)+pill(priorities[x.priority],['bad','warn','plain'][x.priority])+'</summary>'+[['依据','why'],['建议','plan'],['验收','verify'],['撤回','undo']].map(([a,b])=>'<p><strong>'+a+'</strong>'+escapeText(x[b])+'</p>').join('')+'</details>').join('')||'<p class="note">暂无此类事项。</p>')
+}
+el('filters').querySelectorAll('button').forEach(b=>b.onclick=()=>filter(b.dataset.filter));filter('all')
+put('coverage',el('bottom').textContent)
+for(const scenario of D.trial.comparisons){
+ const b=document.createElement('button');b.textContent=scenario.percent+'% 时间'
+ b.onclick=()=>{budget.value=scenario.budget_ms;replay()}
+ el('presets').append(b)
+}
+const cost=k=>Math.round(T[k].seconds*1000),total=D.order.reduce((n,k)=>n+cost(k),0),budget=el('budget')
+const duration=n=>(n/1000).toFixed(3)+' 秒'
+budget.max=Math.max(1,total);put('full',duration(total))
+function plan(k,order){
+ let spent=0
+ const picked=[]
+ const chips=order.map((key,i)=>{
+  const ms=cost(key),yes=ms>0&&T[key].runs>0&&spent+ms<=Number(budget.value)
+  if(yes){spent+=ms;picked.push(key)}
+  return '<div class="chip '+(yes?'':'off')+'"><small>0'+(i+1)+' · '+(yes?'可运行':ms?'暂缓':'未测')+'</small><b>'+escapeText(T[key].name)+(T[key].state==='reused'?' · 缓存':'')+'</b><small>'+duration(ms)+'</small></div>'
+ })
+ html(k,'<div class="flow">'+chips.join('')+'</div><p>可运行 '+picked.length+' 项，共 '+duration(spent)+'</p>')
+ return picked
+}
+function replay(){
+ put('budgetLabel',duration(budget.value))
+ const a=plan('current',D.order),b=plan('proposed',D.alternative)
+ const diff=(u,v)=>u.filter(k=>!v.includes(k)).map(k=>T[k].name).join('、')||'无'
+ put('difference',(D.blocked?'存在阻断事项，先排查异常。':'')+(diff(a,b)==='无'&&diff(b,a)==='无'?'在该预算下，两种顺序可运行的任务相同。':'评价优先后，新增可运行任务为「'+diff(b,a)+'」，暂缓任务为「'+diff(a,b)+'」。'))
+}
+budget.oninput=replay
+el('reset').onclick=()=>{budget.value=cost('charter')+cost('goals')+Math.max(cost('metric_audit'),cost('autopilot'));replay()};el('reset').click()
+const bar=(x,y)=>'<div class="bar"><i style="width:'+Math.min(100,y?100*x/y:0)+'%"></i></div>'
+html('bars',[['研究用时（秒）','seconds'],['模型请求（次）','calls'],['输出预留（tokens）','output_tokens'],['输入（字节）','input_bytes']].map(([label,k])=>'<div class="row">'+label+'<span class="mono">'+fmt(D.usage[k])+' / '+fmt(D.limits[k])+'</span></div>'+bar(D.usage[k],D.limits[k])).join(''))
+html('history',D.history.map(d=>'<div class="logbar"><small>'+escapeText(d.date)+'</small>'+bar(d.seconds,Math.max(...D.history.map(x=>x.seconds)))+'<small>'+fmt(d.seconds)+' 秒 · '+fmt(d.calls)+' 次</small></div>').join(''))
+const state={done:'已完成',reused:'已复用',failed:'失败',skipped:'暂缓',deferred:'受限'}
+html('jobs',D.order.map(k=>{const x=T[k];return '<tr>'+[x.name,x.day||'—',x.runs,duration(cost(k)),x.calls,(state[x.state]||'未知')+' '+x.reason].map(v=>'<td>'+escapeText(v)+'</td>').join('')+'</tr>'}).join(''))
+</script>
+</body>
+</html>
