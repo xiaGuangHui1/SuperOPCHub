@@ -1,54 +1,11 @@
 <!doctype html>
 <html lang="zh-CN">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>搜索实验室 · Super OPC Hub</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f4f6f2;color:#122f30;font:16px/1.65 system-ui,sans-serif}
-main{max-width:920px;margin:auto;padding:28px 5% 60px}nav,.row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
-a,small{color:#006952}a{text-decoration:none}small{letter-spacing:.08em;font-weight:600}
-header{padding:52px 0 24px}h1{font-size:clamp(30px,5vw,48px);letter-spacing:-.04em;line-height:1.23;margin:12px 0}
-h2{font-size:22px;margin:6px 0}p{margin:8px 0;color:#485f60}section{background:white;border:1px solid #dae4df;border-radius:20px;padding:clamp(18px,4vw,32px);margin:16px 0}
-button{cursor:pointer;font:inherit;background:#096654;color:white;padding:9px 16px;border:0;border-radius:12px;margin:8px 6px 8px 0}
-button:hover{background:#153c39}button:disabled{background:#deeae6;color:#284641;cursor:default}
-.row>div{flex:1;background:#f1f6f4;padding:14px;border-radius:12px;min-width:130px}
-b{display:block;font-size:24px}ol{padding-left:24px;margin-bottom:0}li::marker{color:#46786a}#next{background:#d8f5df}
-footer{font-size:14px;color:#486460}#status{color:#006952;font-weight:600}
-</style>
-<main>
-<nav><strong>Super OPC Hub</strong><a href="/">← 返回找人</a></nav>
-<header><small>搜索实验室 / 人机共进</small><h1>一次“不相关”，该改变什么？</h1>
-<p>同一个人可能不适合做标志，却很适合写前端。先做一次判断，再看排序规则如何处理反馈。</p></header>
-<section><small>01　模拟回放 · 虚构站点，不计入线上数据</small>
-<h2 id="case">正在读取案例…</h2>
-<div class="row"><div>原排序<ol id="base"></ol></div><div id="next">候选排序<ol id="after"></ol></div></div>
-<p>你会把青松工作室排到最后吗？</p>
-<button id="down" disabled>降低排名</button><button id="keep" disabled>保持原位</button><button id="more" hidden>下一例 →</button>
-<p id="result" aria-live="polite">你的判断仅保留在当前页面。</p></section>
-<section><small>02　线上复盘 · 近 30 天</small><h2 id="status">正在获取报告…</h2>
-<div class="row" id="stats"></div><p id="score"></p><ul id="ideas"></ul>
-<p>对照只看有反馈的站点。符合需求的进入前三、不相关的排在前三之外，各算一次符合反馈。未评价的结果不计分。回放无法证明真实合作率提升。</p></section>
-<footer>覆盖无筛选的本地搜索首页及流式智能搜索。实验库用带密钥的摘要记录查询和结果，提交反馈时在本浏览器保存随机标识用于去重。明细每日清理，保留约 30 天。浏览器标识不代表真实身份。只有本地排序参与实验，需人工批准才会切换。</footer>
-</main>
-<script>
-const el=id=>document.getElementById(id)
-const get=async path=>{const r=await fetch('/api/evolution/'+path,{cache:'no-store'});if(!r.ok)throw Error();return r.json()}
-function list(id,items){el(id).replaceChildren(...items.map(s=>{const li=document.createElement('li');li.textContent=s;return li}))}
-get('replay').then(rows=>{
- let i=0
- const notes=['重复反馈只算一个浏览器。','同一需求出现两份独立标识的负反馈，候选规则将它后移。','新的需求不沿用标志设计的负反馈。','在这批样本中有正反馈，暂缓降权。']
- function show(){el('case').textContent=(i+1)+' / '+rows.length+'　'+rows[i].case;list('base',rows[i].original);list('after',['等待你判断']);el('more').hidden=true;el('keep').disabled=el('down').disabled=false;el('result').textContent='你的判断仅保留在当前页面。'}
- function answer(down){const row=rows[i];list('after',row.candidate);el('result').textContent=(down===(row.original[0]!==row.candidate[0])?'判断一致。':'判断不同。')+notes[i];el('keep').disabled=el('down').disabled=true;el('more').hidden=false;el('more').textContent=i===rows.length-1?'再试一次':'下一例 →'}
- el('down').onclick=()=>answer(true);el('keep').onclick=()=>answer(false);el('more').onclick=()=>{i=(i+1)%rows.length;show()};show()
-}).catch(()=>el('case').textContent='案例暂时无法读取，请稍后刷新')
-get('report').then(({policy,report:r})=>{
- if(!r){el('status').textContent='等待首次复盘';return}
- el('status').textContent=r.day+' · 当前使用'+(policy==='original'?'原排序':policy)
- for(const [key,n] of Object.entries({'搜索请求':r.searches,'零结果':r.empty,'失败':r.errors,'有效反馈':r.votes})){
- const d=document.createElement('div'),b=document.createElement('b');d.textContent=key;b.textContent=n;d.append(b);el('stats').append(d)}
- const s=r.replay
- el('score').textContent='留出反馈 '+s.holdout+' 条，原排序符合 '+s.baseline+' 条，候选符合 '+s.candidate+' 条，退步 '+s.regressions+' 条。'+(r.eligible?'已达到人工审核门槛。':'尚未达到启用门槛。')
- list('ideas',r.proposals)
-}).catch(()=>el('status').textContent='报告暂时无法读取，请稍后刷新')
-</script>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta http-equiv="refresh" content="0; url=/about#feedback" />
+    <title>反馈与排序 · SuperOPCHub 产品介绍</title>
+  </head>
+  <body><a href="/about#feedback">查看产品介绍中的排序演示</a></body>
 </html>

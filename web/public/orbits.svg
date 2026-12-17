@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" fill="none">
+  <title>SuperOPCHub</title>
+  <defs>
+    <linearGradient id="ice" x1="0" y1="36" x2="35" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#578bff"/><stop offset=".56" stop-color="#97d6ff"/><stop offset="1" stop-color="#f4f6ff"/>
+    </linearGradient>
+    <linearGradient id="iris" x1="43" y1="8" x2="7" y2="44" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9374ff"/><stop offset=".55" stop-color="#c4adff"/><stop offset="1" stop-color="#faf7ff"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-34 22 22)">
+    <path fill="url(#ice)" d="M1 24C1 11 9 3 23 3C31 3 37 7 40 13H22C12 13 6 17 1 24Z"/>
+    <path fill="url(#iris)" d="M43 20C43 33 35 41 21 41C13 41 7 37 4 31H22C32 31 38 27 43 20Z"/>
+    <path fill="url(#ice)" d="M1 28C5 20 11 16 21 16H26L18 28Z"/>
+    <path fill="url(#iris)" d="M43 16C39 24 33 28 23 28H22L30 16Z"/>
+  </g>
+</svg>

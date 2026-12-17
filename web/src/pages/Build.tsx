@@ -102,43 +102,43 @@ export default function Build() {
   return (
     <>
       <PageMeta title="建站陪跑 - Super OPC Hub" description="一步一步，把个人网站从 0 做到上线" />
-      <div className="h-screen bg-gradient-to-b from-blue-50 to-white flex flex-col pb-16">
+      <div className="hub-workspace flex flex-col">
         <Header />
 
         {/* 进度 + 移动端分段切换 */}
         <div className="flex-shrink-0 pt-16 sm:pt-20 px-4 sm:px-6 pb-2">
           <div className="max-w-7xl mx-auto">
-            <div className="flex items-center gap-3">
+            <div className="hub-build-progress flex items-center gap-3">
               {/* ⚠️ 建站不在底部 tab 里了，所以这一页得自己给返回 ——
                   否则进来之后只能靠浏览器后退。
                   ⚠️ 指向 `/record`（友链页）而不是 `/my-site`：
                   正在建站的人**还没站**，去"我的友链状态"那页没意义。
                   `/record` 是他真正的入口（第一个按钮「建站教程」）。 */}
               <Link
-                to="/record"
-                className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-800 whitespace-nowrap transition-colors"
+                to="/me"
+                className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground whitespace-nowrap transition-colors"
               >
                 <FaArrowLeft className="w-2.5 h-2.5" />
                 返回
               </Link>
-              <Progress value={steps.length ? (finished / steps.length) * 100 : 0} className="h-2 flex-1" />
-              <span className="text-xs text-gray-500 whitespace-nowrap">
+              <Progress value={steps.length ? (finished / steps.length) * 100 : 0} aria-label="建站进度" className="h-1.5 flex-1" />
+              <span className="text-xs text-muted-foreground whitespace-nowrap">
                 已完成 {finished}/{steps.length}
               </span>
               <button
                 onClick={resetProgress}
-                className="text-xs text-gray-400 hover:text-gray-600 whitespace-nowrap"
+                className="text-xs text-muted-foreground hover:text-secondary-foreground whitespace-nowrap"
               >
                 重置
               </button>
             </div>
 
             {/* 移动端一次只看一屏；桌面端两栏并排，这个切换器隐藏 */}
-            <div className="lg:hidden mt-3 grid grid-cols-2 gap-1 p-1 bg-gray-100 rounded-xl">
+            <div className="lg:hidden mt-2 grid grid-cols-2 gap-1 p-1 bg-secondary rounded-xl">
               <button
                 onClick={() => setPane("steps")}
                 className={`flex items-center justify-center gap-2 py-2 text-xs font-medium rounded-lg transition-colors ${
-                  pane === "steps" ? "bg-white text-blue-600 shadow-sm" : "text-gray-500"
+                  pane === "steps" ? "bg-card text-primary shadow-sm" : "text-muted-foreground"
                 }`}
               >
                 <FaListOl /> 步骤 {finished}/{steps.length}
@@ -146,7 +146,7 @@ export default function Build() {
               <button
                 onClick={() => setPane("chat")}
                 className={`flex items-center justify-center gap-2 py-2 text-xs font-medium rounded-lg transition-colors ${
-                  pane === "chat" ? "bg-white text-blue-600 shadow-sm" : "text-gray-500"
+                  pane === "chat" ? "bg-card text-primary shadow-sm" : "text-muted-foreground"
                 }`}
               >
                 <FaComments /> 问助教
@@ -167,9 +167,9 @@ export default function Build() {
 
           {load === "error" && (
             <div className="px-4 sm:px-0 pt-10 text-center">
-              <p className="text-sm text-red-500 mb-1">加载步骤失败</p>
-              <p className="text-xs text-gray-400 mb-4 break-all">{error}</p>
-              <p className="text-xs text-gray-400 mb-4">后端起了吗？（127.0.0.1:8000）</p>
+              <p className="text-sm text-red-300 mb-1">加载步骤失败</p>
+              <p className="text-xs text-muted-foreground mb-4 break-all">{error}</p>
+              <p className="text-xs text-muted-foreground mb-4">请检查网络连接，稍后再试。</p>
               <Button onClick={fetchSteps}>重试</Button>
             </div>
           )}
@@ -178,7 +178,7 @@ export default function Build() {
             <div className="h-full lg:grid lg:grid-cols-[400px_minmax(0,1fr)] lg:gap-4">
               {/* 左：步骤清单 */}
               <section
-                className={`h-full overflow-y-auto bg-white lg:rounded-2xl lg:shadow-sm lg:border lg:border-gray-100 ${
+                className={`h-full overflow-y-auto bg-card lg:rounded-2xl lg:shadow-sm lg:border lg:border-border ${
                   pane === "steps" ? "block" : "hidden lg:block"
                 }`}
               >
@@ -194,7 +194,7 @@ export default function Build() {
 
               {/* 右：助教对话 */}
               <section
-                className={`h-full lg:rounded-2xl lg:shadow-sm lg:border lg:border-gray-100 overflow-hidden ${
+                className={`h-full lg:rounded-2xl lg:shadow-sm lg:border lg:border-border overflow-hidden ${
                   pane === "chat" ? "block" : "hidden lg:block"
                 }`}
               >

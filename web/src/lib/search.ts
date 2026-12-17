@@ -77,6 +77,8 @@ export interface Candidate {
   checks?: { constraint: string; status: "yes" | "unknown" | "no"; evidence: string }[];
   /** verdict=uncertain 时，具体缺什么证据 */
   gaps?: string[];
+  /** 抓取/入库时间（本地索引结果带，用来标「抓取于 …」） */
+  updatedAt?: string;
 }
 
 export interface MatchResponse {
@@ -227,6 +229,7 @@ interface LocalHit {
   summary?: string;
   emails?: string[];
   score: number | null;
+  updated_at?: string;
 }
 
 /**
@@ -271,18 +274,18 @@ export async function searchLocal(q: string, size = 8): Promise<MatchResponse> {
     facts: factsOf(it.summary, it.snippet),
     match_reason: "",
     kind: it.filing === "company" ? "公司" : it.filing === "personal" ? "个人" : "",
-    contact: it.emails ?? [],
-    // 只有关键词命中、没有读站判断 → 一律「证据不足」，别假装确定
-    verdict: "uncertain",
-    gaps: it.snippet ? [] : ["只有站名和标签，还没读到正文"],
+    // ⭐ 像搜索引擎一样只展示公开网页摘要 + 原站链接：**不把邮箱抽到卡片上**
+    //    （甲方自己点进原站去联系，平台不代连、不导流联系方式）
+    contact: [],
+    updatedAt: it.updated_at || "",
   }));
 
   return {
     candidates,
     note: candidates.length
       ? ""
-      : "本地索引里暂时没有匹配的站，可以换个说法，或者去全网搜一次。",
-    notice: "我只把找到的站和原文片段摆出来，判断留给你。",
+      : "没有找到相关的人，可以换个说法，或者去全网搜一次。",
+    notice: "内容来自公开网页，平台只做索引，以原站为准；沟通和交易由双方自行负责。",
     pool: "test",
     source: "local",
     trace_id: data.trace_id,

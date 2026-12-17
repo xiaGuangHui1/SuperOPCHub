@@ -5,6 +5,7 @@
  */
 
 import { supabase } from "./supabase";
+import { getToken } from "./auth";
 
 const API_BASE = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
@@ -110,17 +111,38 @@ export interface RegisterResponse {
   snippet: string;
 }
 
-/** 提交登记（**还没验证**）→ 拿到那段要挂的代码 */
+/** 提交登记（**还没验证**）→ 拿到那段要挂的代码（要登录；记录绑定到当前账号） */
 export async function submitRecord(record: RegisterSubmit): Promise<RegisterResponse> {
+  const token = getToken();
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
   const response = await fetch(`${API_BASE}/api/records`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify(record),
   });
   if (!response.ok) {
     throw new Error(await readErrorDetail(response));
   }
   return (await response.json()) as RegisterResponse;
+}
+
+export interface MyRecordItem {
+  record: import("./mySite").MySiteRecord;
+  snippet: string;
+}
+
+/** 当前账号名下的所有认证记录（一个账号可以有多个网站） */
+export async function fetchMyRecords(): Promise<MyRecordItem[]> {
+  const token = getToken();
+  const response = await fetch(`${API_BASE}/api/me/records`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    throw new Error(await readErrorDetail(response));
+  }
+  const data = (await response.json()) as { records: MyRecordItem[] };
+  return data.records || [];
 }
 
 /** 挂好代码之后点验证：我们抓他的站，看那段代码在不在 */

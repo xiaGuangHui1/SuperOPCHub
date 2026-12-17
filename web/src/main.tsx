@@ -5,6 +5,7 @@ import { HelmetProvider } from "react-helmet-async";
 import { routes } from "./route";
 
 import "./index.css";
+import "./hub.css";
 
 const router = createBrowserRouter(routes);
 

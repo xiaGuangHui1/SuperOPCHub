@@ -18,32 +18,28 @@
  *    不能一开始就摆出来。
  */
 
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Link, useSearchParams } from "react-router-dom";
 import { PageMeta } from "@/components/common/PageMeta";
 import { Header } from "@/components/generated/Header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { submitRecord, verifyRecord } from "@/lib/api";
-import { saveMySiteId } from "@/lib/mySite";
+import { fetchRecord, submitRecord, verifyRecord } from "@/lib/api";
+import { readMySiteId, saveMySiteId } from "@/lib/mySite";
 import { VerifyGuide } from "@/components/search/VerifyGuide";
-import { SiteWall } from "@/components/wall/SiteWall";
-import { FaCheckCircle, FaArrowRight, FaArrowLeft, FaPlus, FaGlobe } from "react-icons/fa";
+import { LoginGate } from "@/components/common/LoginGate";
+import { authMe } from "@/lib/auth";
+import { FaCheckCircle, FaArrowRight } from "react-icons/fa";
 
 export default function Record() {
   const [url, setUrl] = useState("");
   const [lookingFor, setLookingFor] = useState("");
 
-  /**
-   * 表单是否展开。
-   *
-   * ⭐ **默认收起** —— 这个 tab 的主体是【网站墙】，不是表单。
-   *    先让人看到"这里已经有人在"，才更可能放下戒备去加。
-   *    （和「开源」tab 的结构对齐：虚线按钮在上，主体在下面。）
-   */
-  const [open, setOpen] = useState(false);
+  /** 表单直接展开（「我要认证」入口在个人中心里，这一页进来就是表单）。 */
+  const [open, setOpen] = useState(true);
 
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -54,6 +50,34 @@ export default function Record() {
   const [verifying, setVerifying] = useState(false);
   const [verifyError, setVerifyError] = useState("");
   const [verified, setVerified] = useState(false);
+
+  /** 没登录不能认证 */
+  const [authState, setAuthState] = useState<"loading" | "in" | "out">("loading");
+  useEffect(() => {
+    authMe().then((u) => setAuthState(u ? "in" : "out"));
+  }, []);
+
+  /**
+   * 从「我的站 → 改一改（重新加一次）」过来（?edit=1）：
+   * 直接展开表单，并把上次填的 url / 那句话带回来 ——
+   * 不然点完「重加」看到的还是初始页（以为没跳过去）。
+   */
+  const [searchParams] = useSearchParams();
+  useEffect(() => {
+    const edit = searchParams.get("edit");
+    if (!edit) return;
+    setOpen(true);
+    const id = edit === "1" ? readMySiteId() : edit;
+    if (!id) return;
+    fetchRecord(id)
+      .then((rec) => {
+        setUrl(rec.url || "");
+        setLookingFor(rec.looking_for || "");
+      })
+      .catch(() => {
+        /* 读不到旧记录 —— 就给张空表，让他重新填 */
+      });
+  }, [searchParams]);
 
   /** 提交 → 原地展开验证引导 */
   const handleSubmit = async () => {
@@ -100,66 +124,47 @@ export default function Record() {
     setVerifyError("");
   };
 
+  if (authState === "loading") return null;
+
+  if (authState === "out") {
+    return (
+      <>
+        <PageMeta title="认证 - Super OPC Hub" description="登录后才能认证你的网站" />
+        <div className="hub-page pb-24">
+          <Header />
+          <main className="pt-20 px-4 sm:px-6">
+            <div className="max-w-2xl mx-auto">
+              <LoginGate />
+            </div>
+          </main>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <PageMeta
-        title="挂站 - Super OPC Hub"
-        description="在你自己的站上挂一条，让别人能找到你"
+        title="认证 - Super OPC Hub"
+        description="认证你的网站，让别人能找到你"
       />
-      <div className="min-h-screen bg-gradient-to-b from-blue-50 to-white pb-24">
+      <div className="hub-page pb-24">
         <Header />
         <main className="pt-20 px-4 sm:px-6">
           <div className="max-w-2xl mx-auto">
-            <h2 className="text-2xl sm:text-3xl font-bold text-gray-700 mb-2 text-center">挂站</h2>
-            <p className="text-gray-500 text-center mb-6">在你自己的站上挂一条 —— 让别人能找到你</p>
-
-            {/* ⭐ 主体是下面的【网站墙】。表单默认收起 ——
-                先让人看到"这里已经有人在"，才更可能放下戒备去加。
-
-                两个入口（2026-12-10 删掉「建站教程」——建站已经在底部第一个 tab）：
-                  我也要加一条   →  有站、还没加的人
-                  我的站状态   →  加过的人（没加的话，那一页会引导他加） */}
-            {!open && !submitted && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-6">
-                <Button
-                  onClick={() => setOpen(true)}
-                  variant="outline"
-                  className="w-full gap-1.5 border-dashed border-gray-300 text-gray-600 hover:border-blue-400 hover:text-blue-600 text-xs sm:text-sm"
-                >
-                  <FaPlus className="w-3 h-3 flex-shrink-0" />
-                  我也要加一条
-                </Button>
-                <Link to="/my-site">
-                  <Button
-                    variant="outline"
-                    className="w-full gap-1.5 border-dashed border-gray-300 text-gray-600 hover:border-blue-400 hover:text-blue-600 text-xs sm:text-sm"
-                  >
-                    <FaGlobe className="w-3 h-3 flex-shrink-0" />
-                    我的站状态
-                  </Button>
-                </Link>
-              </div>
-            )}
-
             {(open || submitted) && (
             <>
-              {/* 返回 —— ⚠️ 统一放在【卡片外面、主体之前、靠左】。
-                  另外两处也一样：/build 在工具条最左、/my-site 在卡片上方。
-                  ⚠️ 没有这个，展开表单之后就【收不回去】了，三个入口也一起消失。
-                  只在「还没提交」时给 —— 提交后该继续往下走（验证），不是往回退。 */}
-              {!submitted && (
-                <div className="mb-3">
-                  <button
-                    type="button"
-                    onClick={() => setOpen(false)}
-                    className="inline-flex items-center gap-1.5 text-xs text-gray-400 hover:text-gray-600 transition-colors"
-                  >
-                    <FaArrowLeft className="w-2.5 h-2.5" />
-                    返回
-                  </button>
-                </div>
-              )}
-            <div className="bg-white rounded-2xl shadow-xl border border-gray-100 p-6 space-y-5 mb-6">
+            <AnimatePresence mode="popLayout" initial={false}>
+            {/* ── 第一张卡片：表单（提交后消失，弹出第二张） ───────────── */}
+            {!submitted && (
+            <motion.div
+              key="form-card"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.985 }}
+              transition={{ duration: 0.16, ease: "easeOut" }}
+            >
+            <div className="bg-card rounded-2xl shadow-sm border border-border p-6 space-y-5 mb-6">
               {/* ── ① 两栏 ────────────────────────────── */}
               <div className="grid gap-2">
                 <Label htmlFor="url">你的网站 *</Label>
@@ -182,85 +187,84 @@ export default function Record() {
                   rows={3}
                   placeholder="比如：我做小程序外包 / 我在找一个能长期合作的后端"
                 />
-                <p className="text-[11px] text-gray-400 leading-relaxed">
+                <p className="text-xs text-muted-foreground leading-relaxed">
                   这一句会显示在你的资料页上 —— 别人点你的站进来，第一眼看到的就是它。
                   <br />
                   （名字、技能这些不用填，我们会从你的站上读。）
                 </p>
               </div>
 
-              {submitError && <p className="text-red-500 text-sm">{submitError}</p>}
-              {!submitted && (
-                <>
-                  <Button
-                    className="w-full bg-blue-500 hover:bg-blue-600 text-white"
-                    onClick={() => void handleSubmit()}
-                    disabled={submitting}
-                  >
-                    {submitting ? "提交中…" : "提交"}
-                  </Button>
-                  <p className="text-[11px] text-gray-400 leading-relaxed">
-                    提交之后还要做一步：把这段挂到你自己的站上 ——
-                    放页脚或关于页最好，哪儿顺手放哪儿。
-                    <br />
-                    你的资料会出现在搜索结果里 —— 想下线，把那段代码删掉就行。
-                  </p>
-                </>
-              )}
-
-              {/* ── 已提交：原地展开验证引导 ───────────── */}
-              {submitted && (
-                <div className="border-t border-gray-100 pt-5">
-                  {verified ? (
-                    <div className="text-center py-2">
-                      <FaCheckCircle className="w-8 h-8 text-green-500 mx-auto mb-3" />
-                      <p className="text-green-700 font-medium">好了，你的站进池子了</p>
-                      <p className="text-xs text-gray-500 mt-1.5 mb-5">
-                        别人搜人时能搜到你 —— 想下线，把页脚那段代码删掉就行。
-                      </p>
-                      <Link to="/my-site">
-                        <Button className="bg-blue-500 hover:bg-blue-600 text-white gap-2">
-                          看看我的站状态 <FaArrowRight className="w-3 h-3" />
-                        </Button>
-                      </Link>
-                    </div>
-                  ) : (
-                    <>
-                      <p className="text-sm text-gray-600 mb-4 leading-relaxed">
-                        还差最后一步：<strong className="text-gray-800">证明这个网站是你的</strong>。
-                        <br />
-                        按下面 3 步做，大约 2 分钟。通过后，别人搜到你时这份资料才算数。
-                      </p>
-                      <VerifyGuide
-                        snippet={snippet}
-                        busy={verifying}
-                        error={verifyError}
-                        onVerify={() => void handleVerify()}
-                      />
-                    </>
-                  )}
-                </div>
-              )}
-
-              {submitted && !verified && (
-                <div className="text-center">
-                  <button
-                    type="button"
-                    onClick={handleEdit}
-                    className="text-[11px] text-gray-400 hover:text-gray-600 underline"
-                  >
-                    ← 改一下上面那两栏
-                  </button>
-                </div>
-              )}
+              {submitError && <p className="text-red-300 text-sm">{submitError}</p>}
+              <Button
+                className="w-full hub-cta"
+                onClick={() => void handleSubmit()}
+                disabled={submitting}
+              >
+                {submitting ? "提交中…" : "提交"}
+              </Button>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                提交之后还要做一步：把这段挂到你自己的站上 ——
+                放页脚或关于页最好，哪儿顺手放哪儿。
+                <br />
+                你的资料会出现在搜索结果里 —— 想下线，把那段代码删掉就行。
+              </p>
             </div>
-            </>
+            </motion.div>
             )}
 
-            {/* 网站墙 —— **只在【初始状态】显示**（三个入口 + 墙）。
-                打开表单时不显示 —— 那时候他在填表，墙在下面只会分心。
-                ⭐ 它是「社会证明」：先看到"已经有人在"，才更可能放下戒备去加。 */}
-            {!open && !submitted && <SiteWall />}
+            {/* ── 第二张卡片：验证引导（提交后） ───────────── */}
+            {submitted && (
+              <motion.div
+                key="verify-card"
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.985 }}
+                transition={{ duration: 0.26, ease: "easeOut" }}
+              >
+              <div className="bg-card rounded-2xl shadow-sm border border-border p-6 mb-6">
+                {verified ? (
+                  <div className="text-center py-2">
+                    <FaCheckCircle className="w-8 h-8 text-green-300 mx-auto mb-3" />
+                    <p className="text-green-300 font-medium">好了，你的站进池子了</p>
+                    <p className="text-xs text-muted-foreground mt-1.5 mb-5">
+                      别人搜人时能搜到你 —— 想下线，把页脚那段代码删掉就行。
+                    </p>
+                    <Link to="/my-site">
+                      <Button className="hub-cta gap-2">
+                        看看我的认证 <FaArrowRight className="w-3 h-3" />
+                      </Button>
+                    </Link>
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-sm text-secondary-foreground mb-4 leading-relaxed">
+                      还差最后一步：<strong className="text-foreground">证明这个网站是你的</strong>。
+                      <br />
+                      按下面 2 步做，大约 2 分钟。通过后，别人搜到你时这份资料才算数。
+                    </p>
+                    <VerifyGuide
+                      snippet={snippet}
+                      busy={verifying}
+                      error={verifyError}
+                      onVerify={() => void handleVerify()}
+                    />
+                    <div className="text-center mt-4">
+                      <button
+                        type="button"
+                        onClick={handleEdit}
+                        className="text-xs text-muted-foreground hover:text-secondary-foreground underline"
+                      >
+                        ← 改一下上面那两栏
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+              </motion.div>
+            )}
+            </AnimatePresence>
+            </>
+            )}
           </div>
         </main>
       </div>

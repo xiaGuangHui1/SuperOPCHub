@@ -56,34 +56,34 @@ export function BuildChat({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
       e.preventDefault();
       handleSend();
     }
   };
 
   return (
-    <div className={`flex h-full flex-col bg-white ${className}`}>
+    <div className={`flex h-full flex-col bg-card ${className}`}>
       {/* 顶部：当前步骤 */}
-      <div className="flex-shrink-0 border-b border-gray-100 px-4 py-3">
-        <p className="text-xs text-gray-400">正在陪你做</p>
-        <p className="text-sm font-semibold text-gray-800 truncate">{stepTitle}</p>
+      <div className="flex-shrink-0 border-b border-border px-4 py-3">
+        <p className="text-xs text-muted-foreground">正在陪你做</p>
+        <p className="text-sm font-semibold text-foreground truncate">{stepTitle}</p>
       </div>
 
       {/* 消息区：min-h-0 是关键，否则 flex 子项会撑破高度、整页滚动 */}
       <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-3">
         {messages.length === 0 && !isTyping ? (
-          <div className="text-center pt-8">
-            <p className="text-sm text-gray-400 mb-4">
-              这一步卡住了？直接问，我按「{stepTitle}」的情况答你。
-            </p>
+          <div className="hub-tutor">
+            <img src="/orbits.svg" alt="" width="44" height="44" />
+            <h2>这一步，哪里卡住了？</h2>
+            <p>从「{stepTitle}」开始，选一个问题或直接输入。</p>
             {suggestions.length > 0 && (
               <div className="flex flex-col gap-2 max-w-sm mx-auto">
                 {suggestions.map((s) => (
                   <button
                     key={s}
                     onClick={() => setInputValue(s)}
-                    className="text-left text-xs px-3 py-2 rounded-xl border border-gray-200 text-gray-600 hover:border-blue-300 hover:bg-blue-50 transition-colors"
+                    className="text-left text-sm px-4 py-3 rounded-xl border border-border text-secondary-foreground hover:border-indigo-400/30 hover:bg-accent transition-colors"
                   >
                     {s}
                   </button>
@@ -104,8 +104,8 @@ export function BuildChat({
                 <div
                   className={`max-w-[85%] px-3 py-2 rounded-2xl whitespace-pre-wrap ${
                     message.role === "user"
-                      ? "bg-blue-500 text-white rounded-br-md"
-                      : "bg-gray-100 text-gray-900 rounded-bl-md"
+                      ? "bg-accent text-foreground rounded-br-md"
+                      : "bg-secondary text-foreground rounded-bl-md"
                   }`}
                 >
                   <p className="text-sm leading-relaxed">{message.content}</p>
@@ -114,7 +114,7 @@ export function BuildChat({
             ))}
             {isTyping && (
               <div className="flex justify-start">
-                <div className="bg-gray-100 px-4 py-3 rounded-2xl rounded-bl-md">
+                <div className="bg-secondary px-4 py-3 rounded-2xl rounded-bl-md">
                   <div className="flex gap-1">
                     <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: "0ms" }} />
                     <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: "150ms" }} />
@@ -128,20 +128,21 @@ export function BuildChat({
       </div>
 
       {/* 输入区 */}
-      <div className="flex-shrink-0 border-t border-gray-100 p-3 bg-gray-50">
+      <div className="flex-shrink-0 border-t border-border p-3 bg-secondary">
         <div className="flex gap-2">
           <input
             type="text"
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="把卡住的地方说给我……"
-            className="flex-1 px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            aria-label="向建站助教提问" placeholder="输入你的问题…"
+            className="min-w-0 flex-1 bg-background px-3 py-2 text-sm border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
           />
           <Button
+            aria-label="发送问题"
             onClick={handleSend}
             disabled={!inputValue.trim() || isTyping}
-            className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded-xl flex-shrink-0 disabled:opacity-50"
+            className="hub-cta px-4 py-2 rounded-xl flex-shrink-0 disabled:opacity-50"
           >
             <FaPaperPlane className="w-3.5 h-3.5" />
           </Button>

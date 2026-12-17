@@ -39,6 +39,8 @@ export interface MySiteRecord {
   verified_at: string | null;
   /** 站名 —— 验证时从站点 <title> 读回来的，他不用填 */
   name: string;
+  /** 站点 icon（验证时从 <link rel="icon"> 读回来的；旧的记录可能没有） */
+  logo?: string;
   /** 从他站上读到的邮箱（验证时抓的）—— 回答「联系谁」 */
   emails?: string[];
   created_at: string;
