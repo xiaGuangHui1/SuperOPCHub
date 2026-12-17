@@ -80,6 +80,7 @@ export interface Candidate {
 }
 
 export interface MatchResponse {
+  trace_id?: string;
   candidates: Candidate[];
   /** 一个都没匹配上时的说明 */
   note: string;
@@ -284,6 +285,7 @@ export async function searchLocal(q: string, size = 8): Promise<MatchResponse> {
     notice: "我只把找到的站和原文片段摆出来，判断留给你。",
     pool: "test",
     source: "local",
+    trace_id: data.trace_id,
     query: q,
   };
 }
@@ -291,7 +293,9 @@ export async function searchLocal(q: string, size = 8): Promise<MatchResponse> {
 
 /** 反馈：一条结果对不对。这是自进化唯一的输入。 */
 export interface FeedbackPayload {
-  query: string;
+  trace_id?: string;
+  actor?: string;
+  query?: string;
   host?: string;
   ok: boolean;
   wanted?: string;
@@ -303,11 +307,12 @@ export interface FeedbackPayload {
 }
 
 export async function sendFeedback(p: FeedbackPayload): Promise<void> {
-  await fetch(`${API_BASE}/api/feedback`, {
+  const response = await fetch(`${API_BASE}/api/feedback`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(p),
   });
+  if (!response.ok) throw new Error(await readError(response));
 }
 
 

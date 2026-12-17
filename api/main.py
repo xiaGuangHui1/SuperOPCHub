@@ -16,7 +16,9 @@ import os
 import json
 import queue
 import threading
+import time
 import traceback
+from services.evolve import lab
 import logging
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
@@ -289,10 +291,13 @@ def search_local(
 
     数据来自 seeds.json / records.json / data/text/（抓取后）。
     """
-    return local_search.search(
+    result = local_search.search(
         q=q, industry=industry, filing=filing,
         has_agent=agent, status=status, page=page, size=size,
     )
+    if page == 1 and not (industry or filing or agent or status):
+        result["trace_id"] = lab.capture(q, "local", result.get("items", []), result.get("took_ms", 0))
+    return result
 
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10MB：需求文档够用，再大就该让人自己精简
@@ -356,13 +361,28 @@ async def upload_attachment(file: UploadFile = File(...)):
     }
 
 
+@app.get("/api/evolution/report")
+def evolution_report():
+    return lab.latest()
+
+
+@app.get("/api/evolution/replay")
+def evolution_replay():
+    return lab.demo()
+
+
 @app.post("/api/feedback")
 def post_feedback(payload: dict):
     """用户对一条结果的反馈 —— 自进化的唯一输入源。
 
     body: {query, host, ok, wanted, reason, attribution, mode, results}
-    只追加写 `data/feedback.jsonl`，不改任何索引。
+    新版校验搜索凭据，旧版仍写反馈文件。
     """
+    if "trace_id" in payload:
+        try:
+            return lab.feedback(payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     from services.evolve import feedback as fb
 
     evt = fb.record(payload or {})
@@ -1008,6 +1028,7 @@ def run_search_agent_stream(request: SearchMatchRequest):
             q.put(e)
 
         def work() -> None:
+            started = time.monotonic()
             try:
                 source = "pool"
                 try:
@@ -1038,14 +1059,20 @@ def run_search_agent_stream(request: SearchMatchRequest):
                         trace=trace,
                         source=source,
                     )
-                q.put({"type": "result", "data": resp.model_dump()})
+                data = resp.model_dump()
+                data["trace_id"] = lab.capture(
+                    card.target, source, data["candidates"], int((time.monotonic() - started) * 1000), len(trace)
+                )
+                q.put({"type": "result", "data": data})
             except search_agent.AgentUnavailable as e:
+                lab.capture(card.target, source, [], int((time.monotonic() - started) * 1000), failed=True)
                 logger.error(f"[/api/search/agent/stream] 模型不可用：{e}")
                 q.put({
                     "type": "error",
                     "message": "AI 服务暂时不可用（模型或搜索额度/鉴权异常）。这不是「没找到人」，请稍后重试。",
                 })
             except Exception as e:
+                lab.capture(card.target, source, [], int((time.monotonic() - started) * 1000), failed=True)
                 logger.error(f"[/api/search/agent/stream] {type(e).__name__}: {e}")
                 q.put({"type": "error", "message": f"AI 服务调用失败：{e}"})
             finally:

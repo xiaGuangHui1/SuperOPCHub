@@ -63,50 +63,36 @@ function VerdictBadge({ verdict }: { verdict?: string }) {
  * ⚠️ 只让用户点一次：反复点会污染归因（同一个站被同一句话否十次，
  *    在统计里和「十个不同的人都觉得它不对」长得一样）。
  */
-function FeedbackRow({ host, query }: { host: string; query: string }) {
-  const [done, setDone] = useState(false);
-  if (!query || done) {
-    return done ? (
-      <p className="mt-3 text-[11px] text-gray-400">已记录，会用来调搜索</p>
-    ) : null;
-  }
-  const vote = async (ok: boolean) => {
-    setDone(true);
-    try {
-      await sendFeedback({
-        query,
-        host,
-        ok,
-        attribution: ok ? "" : "ranking",
-        mode: "local",
-        results: [host],
-      });
-    } catch {
-      setDone(false);
-    }
-  };
-  return (
-    <div className="mt-3 flex items-center gap-2">
-      <span className="text-[11px] text-gray-400">这个人对得上吗？</span>
-      <button
-        type="button"
-        onClick={() => vote(true)}
-        className="text-[11px] px-2 py-0.5 rounded border border-green-200 text-green-700 hover:bg-green-50"
-      >
-        对
-      </button>
-      <button
-        type="button"
-        onClick={() => vote(false)}
-        className="text-[11px] px-2 py-0.5 rounded border border-gray-200 text-gray-500 hover:bg-gray-50"
-      >
-        不对
-      </button>
-    </div>
-  );
+function browserKey() {
+  const key = "soh-feedback-id";
+  const id = localStorage.getItem(key) || crypto.randomUUID();
+  localStorage.setItem(key, id);
+  return id;
 }
 
-function CandidateCard({ c, index, query }: { c: Candidate; index: number; query: string }) {
+function FeedbackRow({ host, traceId }: { host: string; traceId?: string }) {
+  const [state, setState] = useState("ready");
+  if (!traceId) return null;
+  if (state === "done") return <p className="text-xs text-teal-700">已记录，谢谢反馈</p>;
+  async function vote(attribution: string) {
+    setState("sending");
+    try {
+      await sendFeedback({ trace_id: traceId, actor: browserKey(), host, ok: attribution === "match", attribution });
+      setState("done");
+    } catch {
+      setState("error");
+    }
+  }
+  return <div className="mt-3 flex flex-wrap gap-3 text-xs text-gray-600" aria-live="polite">
+    {state === "error" && <span>未提交，请重试或重新搜索</span>}
+    {Object.entries({ match: "符合需求", ranking: "不相关", extract: "证据不足", tag: "分类错误" }).map(([key, label]) =>
+      <button type="button" className="hover:underline hover:text-teal-700" disabled={state === "sending"}
+        key={key} onClick={() => vote(key)}>{label}</button>)}
+    <a href="/evolution.html" className="underline">反馈用途</a>
+  </div>;
+}
+
+function CandidateCard({ c, index, traceId }: { c: Candidate; index: number; traceId?: string }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 16 }}
@@ -174,7 +160,7 @@ function CandidateCard({ c, index, query }: { c: Candidate; index: number; query
         </div>
       )}
 
-      <FeedbackRow host={c.id} query={query} />
+      <FeedbackRow host={c.id} traceId={traceId} />
 
       {/* ⭐ 出口 —— 没有它，这张卡就是死的 */}
       <div className="mt-auto">
@@ -250,7 +236,7 @@ export function ResultCards({ data }: { data: MatchResponse }) {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
             {candidates.map((c, i) => (
-              <CandidateCard key={c.id} c={c} index={i} query={data.query ?? ""} />
+              <CandidateCard key={(data.trace_id ?? "") + c.id} c={c} index={i} traceId={data.trace_id} />
             ))}
           </div>
         </>

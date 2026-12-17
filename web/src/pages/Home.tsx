@@ -47,6 +47,7 @@ export default function Home() {
           </div>
 
           <SearchChat onResults={setResults} />
+          <div className="mt-3 text-center text-sm text-teal-700"><a href="/evolution.html">搜索如何从反馈中学习 →</a></div>
 
           {/* 结果区 —— 在对话框下方 */}
           <div ref={resultsRef} className="scroll-mt-24">
