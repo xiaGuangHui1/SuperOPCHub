@@ -21,3 +21,20 @@ python -m services.evolve.lab --rollback
 ```
 
 生产任务使用北京时间每日 22:45。核对结果可用 CoEvolve 的 superopchub.py 将公开汇总导入本地复盘笔记。模型建议不具备上线权限。
+
+## 外部研究与离线实验
+
+在 api 下用装好本地搜索依赖和 curl 的环境执行，需已有 data/local_index.db。输出目录放在仓库外。
+
+```sh
+python -m services.evolve.research --out "$HOME/.local/share/soh-research"
+python -m unittest services.evolve.test_research services.evolve.test_lab
+```
+
+每次读取 [检索融合论文](https://arxiv.org/abs/2210.11934)、[近期信息检索论文](https://arxiv.org/list/cs.IR/recent)、[Pyserini 发布信息](https://github.com/castorini/pyserini/releases)和 [Elasticsearch 的 RRF 说明](https://www.elastic.co/docs/reference/elasticsearch/rest-apis/reciprocal-rank-fusion)。只保存标题、版本、来源、摘要指纹或失败类型。近期题目和版本供人机复盘参考。识别到指定论文或文档标题后，分别启用预写的线性融合或加权倒数排名模板。二者都是本项目的实验变体。来源全部失效时跳过实验。
+
+本地索引按 evals/cases.json 中原始需求取前 8 条，开发集正例存在候选缺口时比较前 24 条。改变 size 也会改变底层检索池。简介、角色、名字、技能中的查询词覆盖度作为第二信号。程序只从固定表达式与整数权重 1、2、4 生成 Python。临时工作目录中的独立解释器用 -I -S 运行，只输入数字数组并检查返回排列。进程隔离不等同于操作系统沙箱，禁止传入外部代码或任意模型程序。
+
+编号能被 3 整除的案例保留验证，其余开发。按开发集正例前三命中数、反例空返回数、较小深度、较小权重依次选方案。仅对选中方案验证。有改善且无退步时提交人工复核。固定小样本反复使用有过拟合风险。L1 是本地角色或关键词弱标签，L2 观察本地原始列表是否为空。二者都不能替代完整 Agent 的评测或线上真实反馈。仅重排无法把非空列表变空。
+
+每轮新建目录，report.json 含来源、选择过程、基线和病例变化，features.json 只含案例编号、数字特征和布尔标签，candidate.py 为选中的独立排序程序。按 selected.depth 选取对应数字特征数组送入程序。实验没有生产写入权限接口，禁止自动发布。
