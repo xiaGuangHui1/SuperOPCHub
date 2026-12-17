@@ -147,21 +147,19 @@ def brief(dev):
 def request(data):
     from config import config
 
+    from services.evolve.resources import completion
     from services.llm import get_client
 
-    response = (
-        get_client()
-        .with_options(max_retries=0, timeout=75)
-        .chat.completions.create(
-            model=config.LLM_MODEL,
-            messages=[
-                {"role": "system", "content": PROMPT},
-                {"role": "user", "content": json.dumps(data)},
-            ],
-            temperature=0.4,
-            max_tokens=1800,
-            response_format={"type": "json_object"},
-        )
+    response = completion(
+        get_client().with_options(max_retries=0, timeout=75),
+        model=config.LLM_MODEL,
+        messages=[
+            {"role": "system", "content": PROMPT},
+            {"role": "user", "content": json.dumps(data)},
+        ],
+        temperature=0.4,
+        max_tokens=1800,
+        response_format={"type": "json_object"},
     )
     return {
         "model": response.model,
