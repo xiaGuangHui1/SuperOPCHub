@@ -70,3 +70,27 @@ python -m unittest services.evolve.test_research services.evolve.test_lab
 4. metric_checks.json 是预编的合成压力测试。按参考答案分别报告充分证据命中、冲突或未知情况下误报、三态差异。模型自造的场景另列，避免自评混入主表。新方法额外使用预先拆好的必需条件和模型推断，无法单独归因于评分公式。两次请求可以来自同一模型，不能充当独立人工评审。
 
 输出包括 cache 下的请求与响应、按内容摘要归档的 report.json 和复盘.md。只生成供人审核的报告，不改默认评价标准、搜索排序或发布策略。正式采纳前要在真实、独立标注的样本上复查，另行观察双方是否愿意沟通及实际合作结果。
+
+## 目标研究和自愿观察
+
+目标尚待人审核。本模块仅在本地研究，不联系用户、不监听站外沟通、不写入搜索策略。先用三种虚构情景对比初始相关、继续沟通、合作启动和沟通时间的取舍，再用固定边际总数演示方向相反的两种关联。模型只看研究问题与观察定义，提出假设、替代解释和反证方法。数字对比由程序计算。相同提问复用本地输出。首次 research 调用项目模型可能产生费用。
+
+在 api 目录执行，先将 STUDY 设为仓库外的私人目录。真实观察与单元测试的虚构数据分开存放。
+
+```sh
+python -m services.evolve.goals --out "$STUDY" research
+python -m services.evolve.goals --out "$STUDY" due
+```
+
+只有获得研究使用同意后才记录。每项需求仅在联系前登记首位候选一次，用输出的随机编号关联后续观察。编号与身份的对应关系不进入项目。没有候选的搜索另外看覆盖率。以下各项 VALUE 仅允许 yes、no、unknown。
+
+```sh
+python -m services.evolve.goals --out "$STUDY" enroll VALUE --consent
+python -m services.evolve.goals --out "$STUDY" follow TOKEN mutual VALUE
+python -m services.evolve.goals --out "$STUDY" follow TOKEN started VALUE
+python -m services.evolve.goals --out "$STUDY" withdraw TOKEN
+```
+
+按北京时间自然日，第 7 天起可登记前 7 天双方是否明确愿继续沟通，第 30 天起可登记前 30 天双方是否确认开始具体任务。后者可附加 --minutes 整数，表示需求方为该候选投入的累计沟通分钟。仅单方表达、无回复或无可靠证据均记 unknown。两阶段独立、各登记一次。due 只列到期未填编号，不发消息。撤回从观察库删除对应记录，历史汇总不会自动重算。
+
+report.json 和复盘.md 按日更新。未到期的记录不入分母。按上阶段明确是和否分组，下一阶段的未知值分别按全部否和全部是计算差值范围。每次合作分摊分钟按完整记录的总时间除以启动合作数，包含未成功的沟通耗时。无启动时不计算。数据来自自愿登记，不能验证双方身份、证明因果、代表全体用户或衡量最终合作质量。
