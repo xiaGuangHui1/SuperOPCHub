@@ -14,6 +14,8 @@ from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from services.evolve import governance
+
 DATA = Path(__file__).resolve().parents[2] / "data"
 ZONE = timezone(timedelta(hours=8))
 BASE = "original"
@@ -74,7 +76,7 @@ def capture(query, source, items, elapsed, steps=0, failed=False):
                 fingerprint(key, str(row.get("host") or row.get("id") or ""))
                 for row in items
             ]
-            active = json.loads(get(db, "active", "{}"))
+            active = governance.active(db, get(db, "active", ""), POLICY)
             policy = BASE
             positions = list(range(len(items)))
             if source == "local" and active.get("expires", 0) > time.time():
@@ -274,7 +276,7 @@ def latest():
         row = db.execute(
             "SELECT summary FROM reports ORDER BY day DESC LIMIT 1"
         ).fetchone()
-        active = json.loads(get(db, "active", "{}"))
+        active = governance.active(db, get(db, "active", ""), POLICY)
         return {
             "report": json.loads(row[0]) if row else None,
             "policy": active["version"]
@@ -283,27 +285,29 @@ def latest():
         }
 
 
-def switch(day):
+def release_request(day):
     with database() as db:
         db.execute("BEGIN IMMEDIATE")
-        if day == "rollback":
-            db.execute("DELETE FROM config WHERE k='active'")
-            return BASE
-        row = db.execute("SELECT * FROM reports WHERE day=?", (day,)).fetchone()
-        if not row or not json.loads(row["summary"])["eligible"]:
-            raise ValueError("留出样本不足或未通过对照实验")
-        created = json.loads(row["summary"])["created"]
-        if time.time() - created > 86400:
-            raise ValueError("报告已过期，请重新评估")
-        active = {
-            "version": POLICY + "-" + day,
-            "rules": json.loads(row["rules"]),
-            "expires": created + 7 * 86400,
-        }
-        db.execute(
-            "INSERT OR REPLACE INTO config VALUES('active',?)", (json.dumps(active),)
-        )
-        return active["version"]
+        governance.init(db)
+        governance.audit(db)
+        payload, _ = governance.proposal(db, day, POLICY)
+        return governance.canonical(payload)
+
+
+def audit_log():
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        governance.init(db)
+        return governance.audit(db)
+
+
+def switch(day, signature=None):
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        version, error = governance.change(db, day, signature, POLICY)
+    if error:
+        raise ValueError(error)
+    return version
 
 
 def demo():
@@ -338,8 +342,34 @@ if __name__ == "__main__":
     import argparse
 
     cli = argparse.ArgumentParser()
-    cli.add_argument("--activate", metavar="YYYY-MM-DD")
-    cli.add_argument("--rollback", action="store_true")
+    group = cli.add_mutually_exclusive_group()
+    group.add_argument("--request", metavar="YYYY-MM-DD")
+    group.add_argument("--activate", metavar="YYYY-MM-DD")
+    group.add_argument("--rollback", action="store_true")
+    group.add_argument("--audit", action="store_true")
+    cli.add_argument("--signature", type=Path)
     args = cli.parse_args()
-    target = "rollback" if args.rollback else args.activate
-    print(json.dumps(switch(target) if target else review(), ensure_ascii=False))
+    if args.signature and not args.activate:
+        cli.error("--signature 仅供 --activate")
+    if args.activate == "rollback":
+        cli.error("请使用 --rollback")
+    try:
+        if args.request:
+            import sys
+
+            sys.stdout.buffer.write(release_request(args.request))
+        else:
+            if args.activate:
+                result = switch(
+                    args.activate,
+                    args.signature.read_bytes() if args.signature else None,
+                )
+            elif args.rollback:
+                result = switch("rollback")
+            elif args.audit:
+                result = audit_log()
+            else:
+                result = review()
+            print(json.dumps(result, ensure_ascii=False))
+    except (ValueError, OSError) as exc:
+        cli.error(str(exc))
