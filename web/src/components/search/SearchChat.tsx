@@ -233,7 +233,7 @@ export function SearchChat({ onResults, initialQuery = "" }: SearchChatProps) {
               </span>
               超级个体搜索引擎
             </div>
-            <h1>找到<span>对的人</span></h1>
+            <h1>全球供需<span>AI搜索索引</span></h1>
             <p>说说你想做的事，<br className="hub-break" />AI 从个人网站和公开作品中帮你寻找伙伴。</p>
           </div>
         ) : (
