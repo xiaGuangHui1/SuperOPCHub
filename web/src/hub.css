@@ -295,3 +295,11 @@ body { background:var(--canvas); color:var(--text); font-family:-apple-system,Bl
   .hub-site-list a { padding:20px }
   .hub-result [aria-live] > * { min-height:40px }
 }
+
+.hub-tools .hub-requester b { color:#161a32; background:#bcceff; border-radius:50%; width:18px; line-height:18px; font-size:11px }
+.hub-tools .hub-requester:has(b) { color:#bbcfff; background:#879aff1a }
+@media(max-width:430px) {
+  .hub-tools .hub-mcp:not(.hub-requester) span,.hub-tools .hub-divider { display:none }
+  .hub-tools .hub-mcp { padding-inline:6px }
+  .hub-tools button:not(.hub-mcp,.hub-send) { width:36px }
+}

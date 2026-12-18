@@ -5,6 +5,10 @@
  * 设计稿：~/私人/思考/项目/SuperOPCHub-搜索设计-v1.md
  */
 
+import { getToken } from "./auth";
+
+export type SiteChoice = { record_id: string; role: string };
+
 const API_BASE = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 /** 从用户粘的网址里读到的东西。⚠️ 读不到也是合法结果（read_ok=false）。 */
@@ -34,6 +38,8 @@ export interface Constraint {
 
 /** 需求卡。用户确认 / 改过之后才拿去搜。 */
 export interface DemandCard {
+  requester_sites?: { host: string; role: string; excerpt: string; error: string }[];
+  requester_note?: string;
   /** 一句话：他在找一个什么样的人 */
   target: string;
   /** 可增删的标签 */
@@ -116,14 +122,20 @@ async function readError(res: Response): Promise<string> {
 /**
  * 一句话（**可以带一个网址**）→ 需求卡。
  *
- * 网址不用前端解析 —— 直接混在 `text` 里发给后端，后端自己认。
+ * 选站时只传记录 ID 和角色，未选时由后端识别输入中的网址。
  * ⚠️ 后端这一步不落库。
  */
-export async function fetchDemandCard(text: string): Promise<DemandCard> {
+export async function fetchDemandCard(text: string, sites: SiteChoice[] = []): Promise<DemandCard> {
+  const headers: Record<string,string> = { "Content-Type": "application/json" };
+  if (sites.length) {
+    const token = getToken();
+    if (!token) throw new Error("请先登录后再选择网站");
+    headers.Authorization = "Bearer " + token;
+  }
   const res = await fetch(`${API_BASE}/api/search/demand`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }),
+    headers,
+    body: JSON.stringify(sites.length ? { text, sites } : { text }),
   });
   if (!res.ok) throw new Error(await readError(res));
   const data = await res.json();

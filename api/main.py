@@ -20,7 +20,7 @@ import time
 import traceback
 from services.evolve import lab
 import logging
-from fastapi import FastAPI, Depends, HTTPException, UploadFile, File
+from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Header
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -56,6 +56,7 @@ from db.pg import fetch_opc_profiles, save_demand_profile, save_conversation_mes
 from db.records import fetch_records  # 旧链路（chat-v2）还在用
 from db import records as records_db
 from db import projects as projects_db
+from db import users as users_db
 from db.auth import get_current_user, get_optional_user
 from config import config
 
@@ -171,6 +172,71 @@ def health():
 
 
 # ═══════════════════════════════════════════════════════════════════
+# 账号系统（邮箱 + 密码，本地 JSON 存储，见 db/users.py）
+#   POST /api/auth/register  注册
+#   POST /api/auth/login     登录
+#   GET  /api/auth/me        当前用户（Authorization: Bearer <token>）
+#   POST /api/auth/logout    退出
+# ═══════════════════════════════════════════════════════════════════
+
+
+class AuthIn(BaseModel):
+    email: str
+    password: str
+
+
+def _auth_user(authorization: str = Header(None)):
+    """从 Authorization: Bearer <token> 取当前用户（没登录返回 None）。"""
+    if not authorization:
+        return None
+    parts = authorization.split()
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        return None
+    return users_db.get_session_user(parts[1])
+
+
+@app.post("/api/auth/register")
+def auth_register(req: AuthIn):
+    email = users_db.normalize_email(req.email)
+    if not users_db.is_valid_email(email):
+        raise HTTPException(status_code=400, detail="邮箱格式不对")
+    if len(req.password or "") < 6:
+        raise HTTPException(status_code=400, detail="密码至少 6 位")
+    try:
+        user = users_db.create_user(email, req.password)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    token = users_db.create_session(user["id"])
+    return {"token": token, "user": user}
+
+
+@app.post("/api/auth/login")
+def auth_login(req: AuthIn):
+    user = users_db.authenticate(req.email, req.password)
+    if not user:
+        raise HTTPException(status_code=401, detail="邮箱或密码不对")
+    token = users_db.create_session(user["id"])
+    return {"token": token, "user": user}
+
+
+@app.get("/api/auth/me")
+def auth_me(authorization: str = Header(None)):
+    user = _auth_user(authorization)
+    if not user:
+        raise HTTPException(status_code=401, detail="未登录")
+    return {"user": user}
+
+
+@app.post("/api/auth/logout")
+def auth_logout(authorization: str = Header(None)):
+    if authorization:
+        parts = authorization.split()
+        if len(parts) == 2:
+            users_db.delete_session(parts[1])
+    return {"ok": True}
+
+
+# ═══════════════════════════════════════════════════════════════════
 # 登记 + 验证（/api/records/*）
 #
 # 「他人不在我们站上，怎么证明这个站是他的？」→ 让他挂一段代码，我们抓一次看。
@@ -201,15 +267,19 @@ class VerifyIn(BaseModel):
 
 
 @app.post("/api/records")
-def submit_record(record: RegisterIn):
+def submit_record(record: RegisterIn, authorization: str = Header(None)):
     """提交登记（**还没验证**）。
 
     返回 `snippet` —— 那段要挂到他网站页脚的代码。
     挂上 → 部署 → 回来点验证，才算真的进池子。
+    没登录不能认证；记录会绑定到当前账号（一个账号可以有多个网站）。
     """
+    user = _auth_user(authorization)
+    if not user:
+        raise HTTPException(status_code=401, detail="请先登录")
     try:
         rec = records_db.upsert_registration(
-            record.url, record.looking_for, record.intents
+            record.url, record.looking_for, record.intents, owner_id=user["id"]
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
@@ -219,6 +289,20 @@ def submit_record(record: RegisterIn):
         f"verified={rec['verified']}"
     )
     return {"record": rec, "snippet": records_db.badge_snippet(rec)}
+
+
+@app.get("/api/me/records")
+def my_records(authorization: str = Header(None)):
+    """当前账号名下的所有认证记录（一个账号可以有多个网站）。"""
+    user = _auth_user(authorization)
+    if not user:
+        raise HTTPException(status_code=401, detail="未登录")
+    recs = records_db.fetch_records_by_owner(user["id"])
+    return {
+        "records": [
+            {"record": r, "snippet": records_db.badge_snippet(r)} for r in recs
+        ]
+    }
 
 
 @app.post("/api/records/verify")
@@ -887,7 +971,7 @@ def _fallback_demand_card(text: str):
 
 
 @app.post("/api/search/demand", response_model=SearchDemandResponse)
-def create_search_demand(request: SearchDemandRequest):
+def create_search_demand(request: SearchDemandRequest, authorization: str = Header(None)):
     """一句话 → 需求卡。
 
     ⚠️ **这一步不落库** —— 用户确认之前，什么都不存。
@@ -895,6 +979,14 @@ def create_search_demand(request: SearchDemandRequest):
     """
     if not request.text or not request.text.strip():
         raise HTTPException(status_code=400, detail="text 不能为空")
+
+    if request.sites:
+        from services.search.requester import contextual_card
+
+        user = _auth_user(authorization)
+        if not user:
+            raise HTTPException(status_code=401, detail="请重新登录后选择认证网站")
+        return SearchDemandResponse(card=contextual_card(request, user["id"]))
 
     try:
         card = search_demand.make_demand_card(request.text)

@@ -127,6 +127,11 @@ def fetch_verified() -> List[Dict[str, Any]]:
     return [r for r in _load() if r.get("verified")]
 
 
+def fetch_records_by_owner(owner_id: str) -> List[Dict[str, Any]]:
+    """某个账号名下的所有认证记录（一个账号可以有多个网站）。"""
+    return [r for r in _load() if r.get("owner_id") == owner_id]
+
+
 def fetch_all() -> List[Dict[str, Any]]:
     """**测试池**：抓来的 + 登记的，全都给 —— **只用于本地测算法**。
 
@@ -203,7 +208,7 @@ def public_profile(record: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def upsert_registration(
-    url: str, looking_for: str = "", intents: Any = None
+    url: str, looking_for: str = "", intents: Any = None, owner_id: Optional[str] = None
 ) -> Dict[str, Any]:
     """提交登记（**还没验证**）。
 
@@ -222,6 +227,13 @@ def upsert_registration(
     key = url_key(url)
     for i, r in enumerate(records):
         if r.get("_source") == SOURCE_REGISTERED and url_key(r.get("url") or "") == key:
+            if owner_id:
+                if r.get("owner_id") and r["owner_id"] != owner_id:
+                    raise ValueError("这个网站已经绑定到其他账号了")
+                if not r.get("owner_id"):
+                    # A legacy verification cannot be inherited by a new account.
+                    r.update(verified=False, verified_at=None, verify_token=secrets.token_urlsafe(12))
+                r["owner_id"] = owner_id
             r["url"] = url  # 存他这次填的那个写法
             r["looking_for"] = looking_for
             r["intents"] = intents_clean
@@ -234,6 +246,7 @@ def upsert_registration(
         "id": str(uuid.uuid4()),
         "url": url,
         "looking_for": looking_for,
+        "owner_id": owner_id,
         # ── 意愿（第 3 层）──
         "intents": intents_clean,
         # ── 验证 ──

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, ArrowUpRight, Braces, BriefcaseBusiness, Cable, Link2, LoaderCircle, Paperclip, PenTool, Plus, ScanSearch, WandSparkles } from "lucide-react";
+import { RequesterSites } from "./RequesterSites";
 import { DemandCardView } from "./DemandCard";
 import { McpDialog } from "@/components/mcp/McpDialog";
 import {
@@ -8,6 +9,7 @@ import {
   uploadAttachment,
   searchMatchesAgentStream,
   type DemandCard,
+  type SiteChoice,
   type MatchResponse,
 } from "@/lib/search";
 
@@ -41,6 +43,7 @@ export function SearchChat({ onResults, initialQuery = "" }: SearchChatProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [hint, setHint] = useState("");
+  const [sites, setSites] = useState<SiteChoice[]>([]);
   const [mcpOpen, setMcpOpen] = useState(false);
 
   /** 上传附件 → 后端抽成文本 → 塞进输入框。
@@ -126,7 +129,8 @@ export function SearchChat({ onResults, initialQuery = "" }: SearchChatProps) {
     setInputValue("");
     setBusy(true);
     try {
-      const card = await fetchDemandCard(text);
+      const card = await fetchDemandCard(text, sites);
+      setSites([]);
       push({ id: uid(), role: "assistant", kind: "card", card, confirmed: false });
     } catch (e) {
       push(errMsg(e));
@@ -150,6 +154,11 @@ export function SearchChat({ onResults, initialQuery = "" }: SearchChatProps) {
       prev.map((m) => (m.id === msgId && m.kind === "card" ? { ...m, card, confirmed: true } : m)),
     );
     setBusy(true);
+
+    // Only the reviewed fields leave a contextual demand card.
+    if (card.requester_sites?.length) {
+      card = {target:card.target, keywords:card.keywords, evidence_from_text:"", evidence_from_site:null};
+    }
 
     // ⭐ 先插一条"进度"消息，后面每来一步就往里加一行
     const stepsId = uid();
@@ -207,6 +216,7 @@ export function SearchChat({ onResults, initialQuery = "" }: SearchChatProps) {
   const started = messages.length > 0;
 
   function reset() {
+    setSites([]);
     setInputValue("");
     setMessages([]);
     setHint("");
@@ -258,7 +268,7 @@ export function SearchChat({ onResults, initialQuery = "" }: SearchChatProps) {
               })}
               {busy && <p role="status" className="hub-busy">
                 <LoaderCircle size={16} className="animate-spin" aria-hidden />
-                {messages[messages.length - 1]?.kind === "steps" ? "正在核对站点信息…" : "正在整理需求…"}
+                {messages[messages.length - 1]?.kind === "steps" ? "正在核对站点信息…" : sites.length ? "正在读取所选网站，整理需求…" : "正在整理需求…"}
               </p>}
             </div>
           </>
@@ -287,10 +297,11 @@ export function SearchChat({ onResults, initialQuery = "" }: SearchChatProps) {
               disabled={busy || uploading} onClick={() => void handlePasteLink()}>
               <Link2 size={20} />
             </button>
+            <RequesterSites value={sites} change={setSites} disabled={busy || uploading} />
             <span className="hub-divider" />
             <button type="button" title="让 Agent 使用搜索" onClick={() => setMcpOpen(true)}
               aria-haspopup="dialog" className="hub-mcp">
-              <Cable size={17} aria-hidden />MCP 接入
+              <Cable size={17} aria-hidden /><span>MCP 接入</span>
             </button>
             <button type="submit" className="hub-send" disabled={!inputValue.trim() || busy || uploading}
               aria-label="发送需求" title="发送需求">

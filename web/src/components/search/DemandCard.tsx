@@ -154,6 +154,18 @@ export function DemandCardView({ card, confirmed, busy, onChange, onConfirm }: D
       <div className="bg-secondary rounded-lg px-3 py-2 mb-3 space-y-1">
         <p className="text-xs font-semibold text-muted-foreground">依据</p>
 
+        {!!card.requester_sites?.length && (
+          <div className="text-sm space-y-2 pb-2">
+            <p>{card.requester_note}</p>
+            {card.requester_sites.map((s,i) => (
+              <div key={i} className="text-xs leading-relaxed break-words">
+                <span className="text-primary">{s.role} · {s.host}</span>
+                <p>{s.error || (s.excerpt ? "「"+s.excerpt+"」" : "未提取到相关依据")}</p>
+              </div>
+            ))}
+            <p className="text-xs text-muted-foreground">搜索只使用上方需求和关键词。请在确认前删除不希望用于检索的信息。</p>
+          </div>
+        )}
         {card.evidence_from_text && (
           <p className="text-xs text-secondary-foreground leading-relaxed">
             · 你说的：「{card.evidence_from_text}」

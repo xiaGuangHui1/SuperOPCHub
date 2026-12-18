@@ -244,8 +244,22 @@ class SiteEvidence(BaseModel):
     error: str = Field(default="", description="读不到时的原因（给用户看，别吞）")
 
 
+class SiteChoice(BaseModel):
+    record_id: str = Field(min_length=1, max_length=80)
+    role: Literal["个人", "公司", "产品", "其他"] = "其他"
+
+
+class RequesterEvidence(BaseModel):
+    host: str
+    role: str
+    excerpt: str = ""
+    error: str = ""
+
+
 class DemandCardOut(BaseModel):
     """给用户看的需求卡。**用户确认或改过这张卡之后，才拿去搜。**"""
+    requester_sites: List[RequesterEvidence] = Field(default_factory=list)
+    requester_note: str = ""
     target: str = ""
     keywords: List[str] = Field(default_factory=list)
     # ── 约束（第 19 节）：任务定义，驱动搜索词、停止条件、验收 ──
@@ -264,6 +278,7 @@ class DemandCardOut(BaseModel):
 
 
 class SearchDemandRequest(BaseModel):
+    sites: List[SiteChoice] = Field(default_factory=list, max_length=3)
     text: str = Field(..., description="用户输入的一句话")
 
 
