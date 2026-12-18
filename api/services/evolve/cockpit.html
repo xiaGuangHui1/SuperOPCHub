@@ -27,6 +27,7 @@ details{border-top:1px solid var(--rule);padding:17px 0}details:first-of-type{ma
 <button data-go="review"><svg viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>诊断与建议</button>
 <button data-go="sim"><svg viewBox="0 0 24 24"><path d="M5 4v11q0 5 5 5h8m-3-3 3 3-3 3M5 9h9q5 0 5-5m-3 2 3-3 3 3"/></svg>结构预演</button>
 <button data-go="usage"><svg viewBox="0 0 24 24"><path d="M4 21V11h3v10zm7 0V3h3v18zm7 0v-6h3v6z"/></svg>资源与任务</button>
+<button data-go="impact"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m7 12 3 3 7-7"/></svg>进化复核</button>
 </nav>
 <div class="foot"><b>●　私人本地快照</b><br>不联网 · 不写入生产系统<br>由夜间研究任务更新</div>
 </aside>
@@ -50,6 +51,13 @@ details{border-top:1px solid var(--rule);padding:17px 0}details:first-of-type{ma
 <div class="legend" id="presets"></div><div class="grid split spacer"><article><h2>当前顺序</h2><div id="current"></div></article><article><h2>评价优先</h2><div id="proposed"></div></article></div>
 <article><h2>预演结论</h2><p id="difference" class="sub" aria-live="polite"></p><p class="small">按今日各模块累计耗时估算，可用时间不够就跳过该项继续尝试下一项。含重复运行与缓存读取。复用资料的耗时不能代表重新采集。未测得耗时的任务不参与。模拟不预测搜索质量。</p></article>
 </section>
+<section id="impact">
+<div id="impactStats" class="grid"></div>
+<article><div class="row"><h2>建议与验证记录</h2><span id="due"></span></div>
+<p class="sub">按建议编号查看进度。只统计实施后提交的独立配对结果。样本独立性由提交人确认，达到预期不代表已证明因果关系。</p>
+<div id="trials"></div>
+<small>在本机使用 effectiveness 命令登记决定和证据。未采纳、已撤回与证据不足均不计入效果分母。</small></article>
+</section>
 <section id="usage"><div class="grid split"><article><h2>今日资源额度</h2><div class="spacer" id="bars"></div><small>只覆盖受调度的本机研究。预留输出额度与实际消耗有差异。</small></article><article><h2>近 14 次日结</h2><div id="history"></div><p class="note small">长度代表任务耗时，右侧为模型请求次数。缺失的日期不会按零补齐。</p></article></div>
 <article><h2>任务记录</h2><div class="table"><table><thead><tr><th>任务</th><th>结果日期</th><th>调度次数</th><th>用时</th><th>模型请求</th><th>执行情况</th></tr></thead><tbody id="jobs"></tbody></table></div></article></section>
 <p class="lower small" id="bottom"></p>
@@ -70,6 +78,17 @@ function go(key){
 }
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go))
 go('home')
+const R=D.effectiveness
+if(R){
+ const stats=[['建议与复试',R.cards.length,'重复诊断合并记录'],['已采纳',R.accepted,'累计决定'],['已实施',R.started,'累计启动验证'],['达到预期',R.reviewed?R.met+' / '+R.reviewed:'—','分母为可判定的实验']]
+ html('impactStats',stats.map(([label,n,desc])=>'<article class="metric">'+label+'<strong>'+n+'</strong><div class="small">'+desc+'</div></article>').join(''))
+ html('due',pill(R.as_of+' · 到期待核对 '+R.overdue,R.overdue?'warn':'plain'))
+ html('trials',[...R.cards].sort((a,b)=>Number(b.overdue)-Number(a.overdue)).map((c,i)=>{
+   const g=c.counts
+   const progress=c.result?'配对 '+c.n+' 条 · 改善 '+c.wins+' · 退步 '+c.losses:c.due?'复核期限 '+c.due:'尚无可判定结果'
+   return '<details '+(i===0?'open':'')+'><summary>'+escapeText(c.id+' · '+c.title)+pill(c.overdue?'到期待核对':c.status,c.result==='harm'?'bad':c.overdue?'warn':'plain')+'</summary><p>'+escapeText(c.first)+' 登记 · 诊断出现 '+c.seen+' 天</p><p><strong>建议</strong>'+escapeText(c.plan)+'</p><p><strong>验收</strong>'+escapeText(c.verify)+'</p><p><strong>本次</strong>'+escapeText(progress)+'</p><p><strong>同一方法</strong>达标 '+g.met+' · 未达标 '+g.miss+' · 退步 '+g.harm+'　'+escapeText(c.advice)+'</p></details>'
+ }).join('')||'<p>暂无建议。</p>')
+}
 put('stamp','快照生成于 '+D.stamp.slice(0,16).replace('T',' ')+' · 北京时间')
 put('bottom','本地只读　 /　研究日 '+D.date+'　 /　'+(L?'线上汇总截至 '+L.day+'，统计窗口为近 30 天。':'线上汇总未取得，缺失值显示为 —。'))
 put('headlineLabel',D.blocked?'优先处理　/　检查异常':'本轮诊断　/　'+A.length+' 项待核对')
@@ -94,7 +113,7 @@ html('top',A.slice(0,3).map(x=>'<div class="issue"><h3><i class="mark p'+x.prior
 const priorities=['优先处理','需要核对','观察']
 function filter(f){
  el('filters').querySelectorAll('button').forEach(b=>b.classList.toggle('active',f===b.dataset.filter))
- html('all',A.filter(x=>f==='all'||String(x.priority)===f).map((x,i)=>'<details '+(i===0?'open':'')+'><summary>'+escapeText(x.title)+pill(priorities[x.priority],['bad','warn','plain'][x.priority])+'</summary>'+[['依据','why'],['建议','plan'],['验收','verify'],['撤回','undo']].map(([a,b])=>'<p><strong>'+a+'</strong>'+escapeText(x[b])+'</p>').join('')+'</details>').join('')||'<p class="note">暂无此类事项。</p>')
+ html('all',A.filter(x=>f==='all'||String(x.priority)===f).map((x,i)=>'<details '+(i===0?'open':'')+'><summary>'+escapeText((x.ref?x.ref+' · ':'')+x.title)+pill(priorities[x.priority],['bad','warn','plain'][x.priority])+'</summary>'+[['依据','why'],['建议','plan'],['验收','verify'],['撤回','undo']].map(([a,b])=>'<p><strong>'+a+'</strong>'+escapeText(x[b])+'</p>').join('')+'</details>').join('')||'<p class="note">暂无此类事项。</p>')
 }
 el('filters').querySelectorAll('button').forEach(b=>b.onclick=()=>filter(b.dataset.filter));filter('all')
 put('coverage',el('bottom').textContent)

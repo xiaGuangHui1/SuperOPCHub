@@ -8,6 +8,7 @@ import sys
 from datetime import date, datetime
 from pathlib import Path
 
+from services.evolve import effectiveness
 from services.evolve.lab import ZONE
 from services.evolve.research import API
 from services.evolve.sustain import NAMES, TASKS, atomic
@@ -233,6 +234,7 @@ def findings(d):
                 "确认退步归零并有新增改善。",
                 "保持原策略。",
             )
+            issues[-1]["task"] = task
     return sorted(issues, key=lambda x: x["priority"])
 
 
@@ -323,13 +325,18 @@ def publish(root, live=None):
     if report["date"] != day:
         raise ValueError("调度记录日期不一致")
     data = build(root, report, live)
+    data["effectiveness"] = effectiveness.update(root, data)
     out = root / "系统诊断" / day
     out.mkdir(parents=True, exist_ok=True)
     summary = ["# 系统诊断 · " + day, "仅供审核。下列提案没有修改调度、预算或排序。"]
+    review = data["effectiveness"]
+    summary.append(
+        f"进化复核累计实施 {review['started']} 项，可判定 {review['reviewed']} 项，到期待核对 {review['overdue']} 项。"
+    )
     for alert in data["issues"]:
         summary.extend(
             [
-                "## " + alert["title"],
+                "## " + alert["ref"] + " · " + alert["title"],
                 alert["why"],
                 alert["plan"],
                 "验收 · " + alert["verify"],
