@@ -45,7 +45,7 @@ function VerdictBadge({ verdict }: { verdict?: string }) {
   if (verdict === "match") {
     return (
       <span className="shrink-0 text-xs px-1.5 py-0.5 rounded border bg-green-400/10 text-green-300 border-green-400/20">
-        符合
+        有相关证据
       </span>
     );
   }
@@ -152,7 +152,7 @@ function CandidateCard({ c, index, traceId }: { c: Candidate; index: number; tra
       {/* 来源标注 —— 像搜索引擎一样标出这条信息从哪来、什么时候抓的 */}
       {c.url && (
         <p className="mt-3 mb-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">
-          来源：{hostOf(c.url)}
+          {c.origin === "local" ? "本地索引" : c.origin === "web" ? "全网搜索" : "站内资料"} · {hostOf(c.url)}
           {c.updatedAt ? ` · 抓取于 ${c.updatedAt.slice(0, 10)}` : ""}
         </p>
       )}
@@ -215,12 +215,12 @@ export function ResultCards({ data }: { data: MatchResponse }) {
         <>
           <div className="text-center mb-4 sm:mb-6">
             <h3 className="text-lg sm:text-xl font-bold text-foreground mb-2">
-              找到 {candidates.length} 个相关的网站
+              找到 {candidates.length} 个候选网站
             </h3>
             {judged.length > 0 && (
               <p className="text-xs text-muted-foreground mb-1">
-                {matchCount} 人符合
-                {uncertainCount > 0 ? ` · ${uncertainCount} 人证据不足（可以问一句再决定）` : ""}
+                {matchCount} 个有相关证据
+                {uncertainCount > 0 ? ` · ${uncertainCount} 个待核实` : ""}
               </p>
             )}
             {notice && <p className="text-muted-foreground text-xs sm:text-sm">{notice}</p>}
@@ -229,7 +229,7 @@ export function ResultCards({ data }: { data: MatchResponse }) {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
             {candidates.map((c, i) => (
-              <CandidateCard key={(data.trace_id ?? "") + c.id} c={c} index={i} traceId={data.trace_id} />
+              <CandidateCard key={(c.receipt ?? data.trace_id ?? "") + c.id} c={c} index={i} traceId={c.receipt ?? data.trace_id} />
             ))}
           </div>
         </>

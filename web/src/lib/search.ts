@@ -64,6 +64,9 @@ export interface DemandCard {
 
 /** 结果卡。⚠️ 故意没有分数字段 —— 只给事实。 */
 export interface Candidate {
+  pages_read?: number;
+  receipt?: string;
+  origin?: MatchResponse["source"];
   id: string;
   name: string;
   role: string;

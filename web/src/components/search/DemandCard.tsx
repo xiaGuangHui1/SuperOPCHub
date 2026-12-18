@@ -24,10 +24,11 @@ interface DemandCardViewProps {
   /** 搜索中 */
   busy: boolean;
   onChange: (card: DemandCardType) => void;
+  onRevise: () => void;
   onConfirm: (card: DemandCardType) => void;
 }
 
-export function DemandCardView({ card, confirmed, busy, onChange, onConfirm }: DemandCardViewProps) {
+export function DemandCardView({ card, confirmed, busy, onChange, onRevise, onConfirm }: DemandCardViewProps) {
   const [newKeyword, setNewKeyword] = useState("");
 
   const removeKeyword = (kw: string) =>
@@ -49,6 +50,9 @@ export function DemandCardView({ card, confirmed, busy, onChange, onConfirm }: D
         <p className="mt-2 text-xs text-green-300 flex items-center gap-1">
           <FaCheck className="w-2.5 h-2.5" />
           已确认
+          <button type="button" className="ml-3 text-primary underline" disabled={busy} onClick={onRevise}>
+            理解有误？修改需求
+          </button>
         </p>
       </div>
     );

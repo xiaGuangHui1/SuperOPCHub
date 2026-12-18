@@ -1,3 +1,4 @@
+import { expansionCard, findWithEvidence } from "@/lib/evidence";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, ArrowUpRight, Braces, BriefcaseBusiness, Cable, Link2, LoaderCircle, Paperclip, PenTool, Plus, ScanSearch, WandSparkles } from "lucide-react";
 import { RequesterSites } from "./RequesterSites";
@@ -178,23 +179,18 @@ export function SearchChat({ onResults, initialQuery = "" }: SearchChatProps) {
         .join(" ")
         .trim();
 
-      let data: MatchResponse | null = null;
+      let local: MatchResponse | null = null;
       if (q) {
         try {
-          const local = await searchLocal(q, 8);
-          appendStep(`[本地索引] 「${q}」→ ${local.candidates.length} 条（${local.note ? "无命中" : "命中"}）`);
-          if (local.candidates.length > 0) data = local;
+          local = await searchLocal(q, 8);
         } catch {
-          appendStep("[本地索引] 不可用，跳过");
+          appendStep("[本地索引] 暂时不可用。");
         }
       }
 
-      // 本地不够 → 回落到全网搜索（会走外部额度，可能报「服务不可用」）
-      if (!data) {
-        appendStep("[全网搜索] 本地没凑够，去外部搜一次…");
-        data = await searchMatchesAgentStream(card, appendStep);
-        data.query = data.query || card.target;
-      }
+      const data = await findWithEvidence(card, local,
+        () => searchMatchesAgentStream(expansionCard(card), appendStep), appendStep);
+      data.query ||= card.target;
       onResults(data);
       push({
         id: uid(),
@@ -202,7 +198,7 @@ export function SearchChat({ onResults, initialQuery = "" }: SearchChatProps) {
         kind: "text",
         text:
           data.candidates.length > 0
-            ? `找到 ${data.candidates.length} 个相关网站，详情见下方。`
+            ? `找到 ${data.candidates.length} 个候选网站，详情见下方。`
             : "暂时没有找到匹配的站点，可以换个条件再试。",
       });
     } catch (e) {
@@ -254,6 +250,10 @@ export function SearchChat({ onResults, initialQuery = "" }: SearchChatProps) {
                   return <DemandCardView key={m.id} card={m.card} confirmed={m.confirmed}
                     busy={busy || uploading}
                     onChange={(card) => handleCardChange(m.id, card)}
+                    onRevise={() => {
+                      onResults(null);
+                      push({id: uid(), role: "assistant", kind: "card", card: m.card, confirmed: false});
+                    }}
                     onConfirm={(card) => void handleConfirm(m.id, card)}
                   />;
                 }
