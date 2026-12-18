@@ -63,7 +63,7 @@ def schema(db):
 
 
 def observe(receipt, target, items):
-    """Only stream results. No local first-pass duplicates, queries, URLs or model traces."""
+    """Only final stream results, including pool fallback. No local first-pass duplicates, queries, URLs or model traces."""
     try:
         key = family(target)
         if not receipt or not key:

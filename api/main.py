@@ -1155,7 +1155,7 @@ def run_search_agent_stream(request: SearchMatchRequest):
                 data["trace_id"] = lab.capture(
                     card.target, source, data["candidates"], int((time.monotonic() - started) * 1000), len(trace)
                 )
-                if source == "web":
+                if source in ("web", "pool"):
                     try:
                         from services.evolve.discovery import observe
                         observe(data["trace_id"], card.target, data["candidates"])
