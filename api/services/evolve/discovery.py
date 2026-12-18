@@ -21,9 +21,9 @@ from services.evolve import lab
 PROBES = {
     "contest": [
         ("黑客松路演伙伴", "hackathon winner pitch personal portfolio about me",
-         r"黑客松|hackathon", r"路演|答辩|\bpitch(?:ed|ing|es)?\b|demo day"),
+         r"黑客松|创客马拉松|hackathons?", r"路演|答辩|\bpitch(?:ed|ing|es)?\b|demo day"),
         ("创业比赛路演伙伴", "startup pitch competition winner my portfolio",
-         r"创业(?:大赛|比赛|竞赛)|startup|entrepreneurship", r"路演|答辩|\bpitch(?:ed|ing|es)?\b|demo day"),
+         r"创业(?:大赛|比赛|竞赛)|(?:startup|entrepreneurship) (?:pitch |business )?(?:competition|contest)", r"路演|答辩|\bpitch(?:ed|ing|es)?\b|demo day"),
     ],
     "design": [
         ("品牌设计师", "品牌设计师 作品集", r"品牌|brand", r"标志|视觉识别|identity|logo"),
@@ -41,15 +41,30 @@ ANCHORS = {
 }
 PERSON = re.compile(r"我(?:的|参与|负责|开发|设计|参加)|关于我|个人作品集|\b(?:my|about me|i am|i built|i designed|i won|i pitched)\b", re.I)
 MEDIA = re.compile(r"记者报道|新闻中心|通讯员|press release|all rights reserved by news", re.I)
-EXPERIENCE = re.compile(r"参赛|获奖|参加|入围|\b(?:winner|won|finalist|competed|participated|wins)\b", re.I)
 NEG = re.compile(r"从未|未参加|没有参加|计划参加|即将参加|欢迎报名|从没|never |did not ", re.I)
+CONTEST_NEG = re.compile(r"尚未|从未|没有|未参加|未参与|未曾|未负责|不负责|没做|从没|计划|打算|即将|报名|招募|教程|希望|准备|不曾|未能|不参加|未做|没参加|未做过|未路演|并未|不曾|never |did not |didn't |will |plan to ", re.I)
+EVENT = re.compile(r"黑客松|创客马拉松|创业(?:大赛|比赛|竞赛)|\bhackathons?\b|(?:startup|entrepreneurship) (?:pitch |business )?(?:competition|contest)", re.I)
+PITCH = re.compile(r"路演|答辩|\bpitch(?:ed|ing|es)?\b|demo day", re.I)
+ENTERED = re.compile(
+    r"(?:我(?:们)?|本人|本团队|带队|组队).{0,18}(?:参加|参与|参赛|入围|夺冠|获奖|赢得)|我的参赛作品|"
+    r"\b(?:I|we) (?:competed|participated|won|built|took part)\b", re.I)
+PRESENTED = re.compile(
+    r"(?:我(?:们)?|本人|本团队).{0,18}(?:负责|主讲|完成|进行|并|做了|作了|上台)(?:了)?(?:项目|现场|产品|决赛|的){0,3}(?:路演|答辩)|"
+    r"\b(?:I|we) (?:pitched|presented)\b", re.I)
+ADVICE = {
+    "no_body": "未读到正文，先核查读站成功率，不能由此推断无人符合。",
+    "missing_entry": "寻找第一人称参赛复盘和获奖作品，排除活动公告。",
+    "missing_pitch": "寻找本人负责路演或答辩的叙述，如 I pitched，不能只搜获奖。",
+    "missing_both": "同时寻找第一人称参赛复盘和现场演示记录，排除教程和招募。",
+    "split": "两项证据分属不同候选，尝试在同一份个人项目复盘中寻找两项经历。",
+}
 DAY = 86400
 LOG = logging.getLogger(__name__)
 
 
 def family(text):
     for key, pattern in [
-        ("contest", r"黑客松|创业大赛|创业比赛|hackathon|pitch competition"),
+        ("contest", r"黑客松|创客马拉松|创业(?:大赛|比赛|竞赛)|hackathon|pitch competition|startup (?:contest|competition)"),
         ("design", r"品牌设计|包装设计|视觉设计|brand designer"),
         ("developer", r"小程序开发|网站开发|独立开发者|web developer"),
     ]:
@@ -62,18 +77,52 @@ def schema(db):
         receipt TEXT PRIMARY KEY, family TEXT, issue TEXT, ts INTEGER)""")
 
 
+def contest_evidence(body, topic=EVENT):
+    """Two independent textual clues on one site. No cross-candidate joins."""
+    if MEDIA.search(body):
+        return False, False
+    lines = [line for line in re.split(r"[。！？;；\n]|[.!?]\s", body) if not CONTEST_NEG.search(line)]
+    entered = any(topic.search(line) and ENTERED.search(line) for line in lines)
+    pitched = any(PITCH.search(line) and PRESENTED.search(line) for line in lines)
+    return entered, pitched
+
+
+def contest_issue(items, topic=EVENT):
+    clues = [contest_evidence("\n".join(c["facts"]), topic) for c in items
+             if c.get("pages_read", 0) > 0 and c.get("facts")]
+    if not clues:
+        return "no_body"
+    if (True, True) in clues:
+        return None
+    entry = any(a for a, _ in clues)
+    pitch = any(b for _, b in clues)
+    if entry and pitch:
+        return "split"
+    return ("missing_pitch" if entry else "missing_entry" if pitch else "missing_both")
+
+
+def classify(key, target, items):
+    if not items:
+        return "empty"
+    strong = [c for c in items if c.get("verdict") == "match" and c.get("pages_read", 0) > 0
+              and c.get("facts") and not c.get("gaps")
+              and not any(k.get("status") == "unknown" for k in c.get("checks", []))]
+    if key == "contest" and PITCH.search(target):
+        gap = contest_issue(items)
+        if gap:
+            return gap
+        if not strong or contest_issue(strong):
+            return "weak"
+    return "ok" if strong else "weak"
+
+
 def observe(receipt, target, items):
     """Only final stream results, including pool fallback. No local first-pass duplicates, queries, URLs or model traces."""
     try:
         key = family(target)
         if not receipt or not key:
             return
-        issue = "empty" if not items else "weak"
-        if any(c.get("verdict") == "match" and c.get("pages_read", 0) > 0
-               and c.get("facts") and not c.get("gaps")
-               and not any(k.get("status") == "unknown" for k in c.get("checks", []))
-               for c in items):
-            issue = "ok"
+        issue = classify(key, target, items)
         with lab.database() as db:
             schema(db)
             db.execute("INSERT OR IGNORE INTO discovery_signals VALUES(?,?,?,?)",
@@ -117,6 +166,11 @@ def propose(key, issues, past):
     from services.llm import structured_completion
     inputs = {"结果各列": ["完整", "部分", "未读到"], "公开测试题与基线": [p[:2] for p in PROBES[key]], "失败分布": issues,
               "此前实验": [{"改写": p["proposal"]["queries"], "结果": p["scores"]} for p in past[-3:]]}
+    inputs["改写方向"] = [ADVICE[k] for k in issues if k in ADVICE]
+    if key == "contest":
+        inputs["评分要求"] = "同一站点需要本人或团队实际参赛及负责路演的第一人称线索。旧版计数不可直接比较。"
+    inputs["上轮正文缺口"] = past[-1].get("gaps", {}) if past else {}
+    inputs["缺口含义"] = ADVICE if key == "contest" else {}
     return structured_completion([
         {"role": "system", "content": (
             "研究怎样通过公开个人网站找到合作伙伴。empty 是无结果，weak 和 extract 是缺证据，"
@@ -144,13 +198,15 @@ def validate(key, plan, past):
 
 def score(key, probe, body):
     """Frozen proxy, independent of proposal. Never counts news or a snippet as proof."""
+    if key == "contest":
+        topic = re.compile(probe[2], re.I)
+        entered, pitched = contest_evidence(body, topic)
+        return 1 + int(pitched) if entered else 0
     if not PERSON.search(body) or MEDIA.search(body):
         return 0
     lines = [s for s in re.split(r"[。！？;；\n]|\.\s", body) if not NEG.search(s)]
     related = [s for s in lines if re.search(probe[2], s, re.I)]
     if not related:
-        return 0
-    if key == "contest" and not any(EXPERIENCE.search(s) for s in related):
         return 0
     return 2 if any(re.search(probe[3], s, re.I) for s in related) else 1
 
@@ -174,7 +230,11 @@ def experiment(key, proposal, search, read):
             for host, url in links.items():
                 page = cache[url]
                 body = page.text if page.ok else ""
-                sites.append({"host": host, "read": bool(body), "level": score(key, probe, body)})
+                site = {"host": host, "read": bool(body), "level": score(key, probe, body)}
+                if key == "contest" and site["level"] < 2:
+                    site["gap"] = contest_issue([{"pages_read": int(bool(body)), "facts": [body]}],
+                                                re.compile(probe[2], re.I))
+                sites.append(site)
             pair[arm] = {"query": query, "sites": sites,
                          "full": sum(s["level"] == 2 for s in sites),
                          "partial": sum(s["level"] == 1 for s in sites),
@@ -200,7 +260,7 @@ def decision(pairs):
 def live(key, proposal):
     import config  # noqa: F401 - load provider settings before importing websearch
     from services.search import readsite, websearch
-    searcher = websearch.make_searcher()
+    searcher = websearch.make_live_searcher()
     # Baidu's ordinary search expands an empty result. Disable that unequal extra request.
     search = searcher._search_once if isinstance(searcher, websearch.BaiduSearcher) else searcher.search
     return experiment(key, proposal, search, readsite.read_site)
@@ -218,6 +278,16 @@ REASONS = {"retry": "复测上一轮未通过的假设", "weak": "结果缺证�
            "tag": "类别错误", "extract": "反馈缺证据", "benchmark": "主动基准实验"}
 
 
+REASONS.update({"no_body": "缺正文", "missing_entry": "缺参赛证据", "missing_pitch": "缺路演证据",
+                "missing_both": "参赛和路演证据都缺", "split": "证据分属不同候选"})
+
+
+def gaps(pairs):
+    # Count top-three appearances per arm, not distinct people.
+    return {name: dict(Counter(site["gap"] for pair in pairs for site in pair[name]["sites"]
+                               if site.get("gap"))) for name in ("baseline", "candidate")}
+
+
 def diagnosis(past):
     if not past:
         return "该类别尚无可比较的历史实验。"
@@ -226,7 +296,10 @@ def diagnosis(past):
     for arm, label in [("baseline", "基线"), ("candidate", "新方案")]:
         full, partial, unread = (sum(p[arm][i] for p in scores) for i in range(3))
         lines.append(f"{label}有 {full} 条完整线索、{partial} 条部分线索，读取失败 {unread} 次")
-    return "上一轮两道题合计，" + "。".join(lines) + "。"
+    note = ""
+    if past[-1].get("family") == "contest" and not past[-1].get("metric"):
+        note = "上一轮使用旧评分规则，不能直接与本轮比较。"
+    return note + "上一轮两道题合计，" + "。".join(lines) + "。"
 
 
 def markdown(r):
@@ -246,6 +319,14 @@ def markdown(r):
             for site in arm["sites"]:
                 label = ["无足够依据", "部分线索", "两项线索"][site["level"]] if site["read"] else "读取失败"
                 lines.append(f"- {arm['query']} · {site['host']} · {label}")
+    if r.get("gaps"):
+        lines += ["", "## 证据缺口", "", "按检索结果出现次数计数，跨题可能重复。两项文字线索可来自同一网站不同句子，仍须核对是否同一场比赛。"]
+        for arm, title in [("baseline", "基线"), ("candidate", "新方案")]:
+            counts = r["gaps"][arm]
+            lines.append(f"- {title} " + ("、".join(f"{REASONS[k]} {n} 次" for k,n in counts.items()) or "未记录缺口"))
+        for k in dict.fromkeys([*r["issues"], *r["gaps"]["candidate"]]):
+            if k in ADVICE:
+                lines.append("- " + ADVICE[k])
     return "\n".join(lines) + "\n"
 
 
@@ -299,6 +380,8 @@ def run(root, benchmark=None, *, now=None, designer=propose, evaluate=live):
             write(folder / "proposal.json", json.dumps(plan, ensure_ascii=False))
             pairs = evaluate(key, plan)
             scores = [{k: [a["full"], a["partial"], a["unread"]] for k,a in p.items()} for p in pairs]
+            if key == "contest":
+                record.update(gaps=gaps(pairs), metric="contest-first-person-v2")
             record.update(proposal=plan, pairs=pairs, scores=scores, status=decision(pairs))
             payload = json.dumps(record, ensure_ascii=False, indent=2)
             write(folder / "复盘.md", markdown(record))

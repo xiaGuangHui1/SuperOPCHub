@@ -126,3 +126,62 @@ class DiscoveryTests(TestCase):
         self.assertNotIn("凭空归因",report)
         self.assertIn("2 条部分线索", report)
         self.assertEqual(report.count("读取失败 0 次"), 2)
+
+    def test_contest_replay(self):
+        probe = d.PROBES["contest"][0]
+        cases = [
+            ("关于我。黑客松获奖者路演时间表", 0),
+            ("我计划参加黑客松并路演", 0),
+            ("新闻中心 我参加黑客松并路演", 0),
+            ("I never won the hackathon. I pitched at demo day.", 0),
+            ("我参加了黑客松。路演由队友负责。", 1),
+            ("我参加了黑客松。没有负责路演。", 1),
+            ("我参加了黑客松。由我负责项目路演。", 2),
+            ("I won a hackathon. I pitched at demo day.", 2),
+            ("我参加了黑客松并路演", 2),
+            ("我参加了创业比赛并路演", 0),
+        ]
+        for text, expected in cases:
+            with self.subTest(text=text):
+                self.assertEqual(d.score("contest", probe, text), expected)
+        startup = d.PROBES["contest"][1]
+        self.assertEqual(d.score("contest", startup, "I won startup funding. I pitched."), 0)
+        self.assertEqual(d.score("contest", startup, "I won a startup competition. I pitched."), 2)
+
+    def test_separate_candidates_do_not_complete_each_other(self):
+        q = "找黑客松路演伙伴"
+        entry = dict(verdict="match", facts=["我参加了黑客松"], pages_read=1)
+        pitch = dict(entry, facts=["我负责项目路演"])
+        both = dict(entry, facts=entry["facts"] + pitch["facts"])
+        for rows, expected in [
+            ([], "empty"), ([dict(both, pages_read=0)], "no_body"),
+            ([entry], "missing_pitch"), ([pitch], "missing_entry"),
+            ([entry, pitch], "split"), ([both], "ok"),
+            ([dict(both, gaps=["意愿未知"]), entry], "weak"),
+            ([dict(entry, facts=["关于我。黑客松获奖者路演时间表"])], "missing_both"),
+        ]:
+            self.assertEqual(d.classify("contest", q, rows), expected)
+        self.assertEqual(d.classify("contest", "找黑客松队友", [entry]), "ok")
+
+    def test_gap_drives_next_rewrite_without_raw_text(self):
+        q = "黑客松路演私人请求"
+        d.observe("a", q, [dict(facts=["我参加了黑客松 private@example.org"], pages_read=1)])
+        issues = dict(d.signals(self.now)["contest"]["issues"])
+        self.assertEqual(issues, {"missing_pitch": 1})
+        with patch("services.llm.structured_completion", return_value=plan()) as model:
+            d.propose("contest", issues, [dict(proposal={"queries":[]}, scores=[],
+                                              gaps={"candidate":{"missing_entry":2}})])
+            prompt = model.call_args.args[0][1]["content"]
+            self.assertIn("上轮正文缺口", prompt)
+            self.assertIn("missing_pitch", prompt)
+            self.assertNotIn("private", prompt)
+            self.assertNotIn("私人请求", prompt)
+
+    def test_experiment_tracks_missing_evidence(self):
+        def search(q, k):
+            return [SimpleNamespace(url="https://one.example")]
+        def read(url):
+            return SimpleNamespace(ok=True, text="我参加了黑客松")
+        result = d.experiment("contest", d.validate("contest", plan(), []), search, read)
+        self.assertEqual(d.gaps(result)["candidate"], {"missing_pitch":1, "missing_both":1})
+        self.assertEqual(d.decision(result), "insufficient")
