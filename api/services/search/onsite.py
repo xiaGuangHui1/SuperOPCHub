@@ -2,13 +2,14 @@
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import urlsplit, urljoin
+from urllib.parse import urlsplit
 
+from services.crawl import directory, grow
+from services.local_search import indexer
 from services.search import readsite
 
 MURAL = re.compile(r"墙绘|壁画|墙体彩绘|手绘墙|墙画|墙面彩绘")
-DIRECTORY = "https://www.wallchina.cn"
-PAINTER = re.compile(r"/painter/([0-9]+)\.html", re.I)
+DIRECTORY = directory.BASE
 
 
 def local_clue(city, body):
@@ -29,8 +30,7 @@ def identity(url):
         if p.scheme not in ("https", "http") or not host or p.username or p.password:
             return ""
         if host == "wallchina.cn":
-            painter = PAINTER.fullmatch(p.path)
-            return host + "/" + painter[1] if painter else ""
+            return directory.key(url)
         return host
     except ValueError:
         return ""
@@ -40,18 +40,11 @@ def painters(city):
     """Only use public links from the city's own directory, not its navigation or arbitrary URLs."""
     if city != "上海":
         return []
-    page = DIRECTORY + "/find/is_hot/1/province_id/9/goodtype_id/0.html"
+    page = DIRECTORY + directory.SHANGHAI
     html, error = readsite._fetch_html(page)
     if error:
         return []
-    parser = readsite._Extractor()
-    parser.feed(html)
-    links = {}
-    for href, _ in parser.links:
-        url = urljoin(page, href)
-        if identity(url).startswith("wallchina.cn/"):
-            links.setdefault(identity(url), DIRECTORY + urlsplit(url).path)
-    return list(links.values())[:3]
+    return list(directory.links(html).values())[:3]
 
 
 def retrieve(card, searcher, trace, max_searches, max_reads, max_seconds):
@@ -64,8 +57,23 @@ def retrieve(card, searcher, trace, max_searches, max_reads, max_seconds):
     failed = calls = 0
     accessible = 0
 
+    excluded = grow.blocked(indexer.DATA_DIR)
+
     def inspect(url):
         try:
+            if directory.key(url):
+                if directory.HOST in excluded or directory.key(url) in excluded:
+                    return None
+                html, error = readsite._fetch_html(url)
+                if error:
+                    return None
+                doc = directory.parse(url, html)
+                place = doc["summary"].split("所在地为")[1].split("·")[0].strip()
+                if city not in place:
+                    return {}
+                return dict(id=doc["host"], url=doc["url"], name=doc["name"], role=doc["role"],
+                            profile=doc["text"], pages_read=1,
+                            area_clue="主页所在地为" + place)
             page = readsite.read_profile(url)
             if not page.ok:
                 return None
@@ -90,9 +98,9 @@ def retrieve(card, searcher, trace, max_searches, max_reads, max_seconds):
             return None
 
     with ThreadPoolExecutor(max_workers=3) as workers:
-        directory = city == "上海" and max_reads >= 2
-        listing = workers.submit(painters, city) if directory else None
-        limit = max_reads - int(directory)
+        use_listing = city == "上海" and max_reads >= 2 and directory.HOST not in excluded
+        listing = workers.submit(painters, city) if use_listing else None
+        limit = max_reads - int(use_listing)
         for i, query in enumerate(queries[:max_searches]):
             if time.monotonic() - started >= max_seconds:
                 break

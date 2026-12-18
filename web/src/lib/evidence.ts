@@ -27,7 +27,7 @@ function serviceEvidence(city: string, facts: string[]) {
   // A location in a portfolio or a directory menu does not establish availability.
   const place = city.replace(/市$/, "").replace(/[.*+?^$()|[\]\\]/g, "\\$&");
   if (!place) return false;
-  const area = new RegExp("(?:常驻|常住|现居|位于|坐标|服务范围|服务区域|承接|可到|可赴|覆盖|总部|地址|本店在)[在为：: ]{0,3}" + place +
+  const area = new RegExp("(?:主页所在地为|常驻|常住|现居|位于|坐标|服务范围|服务区域|承接|可到|可赴|覆盖|总部|地址|本店在)[在为：: ]{0,3}" + place +
     "|" + place + "市?(?:本地|可上门|上门服务|地区接单|地区施工|接单)");
   return facts.some(f => f.split(/[。！；\n]/).some(s =>
     area.test(s) && !/不接|不在|不去|不提供|暂停|曾经|原址|项目位于|案例|客户|工程位于|不承接|暂不|无法|不能/.test(s)));
@@ -85,6 +85,11 @@ function assess(card: DemandCard, c: Candidate, local: boolean): Candidate | nul
       else if (!gaps.some(g => pitch.test(g))) gaps.push("未见本人承担路演或答辩的描述");
     }
     if (!clues.length && !facts.some(f => event.test(f) || pitch.test(f))) return null;
+  } else if (local && mural.test(goal) && facts.some(f => f.includes("墙绘画师 · 主页所在地为"))) {
+    const place = facts.find(f => f.includes("主页所在地为"))?.split("主页所在地为")[1]?.split("·")[0].trim();
+    if (card.service_city && !place?.includes(card.service_city.replace(/市$/, ""))) return null;
+    clues.push("画师主页及作品记录");
+    gaps.push("主页所在地仅供参考，需核实接单意愿、服务区域和档期");
   } else if (local) {
     const terms = [...new Set(card.keywords.map(normalize))].filter(k => k.length >= 2);
     // Nested terms, e.g. “设计” and “品牌设计”, count as one clue.

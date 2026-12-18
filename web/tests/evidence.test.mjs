@@ -130,3 +130,10 @@ test("服务范围优先于名称和旧案例，摘要不可将候选升级为�
   assert.ok(result.candidates.every(c=>c.verdict==='uncertain'));
   assert.match(result.note,/另有 1 个/);
 });
+
+test("画师目录只保留确认城市的主页，异地案例不能替代常驻地，仍需确认档期",async()=>{
+  const profile = (id,place)=>({...person(id,"墙绘画师 · 主页所在地为"+place+" · 作品 5 件"),url:"https://www.wallchina.cn/painter/"+id+".html"});
+  const result = await run(local(profile('1','上海市'),profile('2','杭州市'),profile('3','上海市')),web(),{...wall,keywords:['壁画']});
+  assert.deepEqual(result.candidates.map(c=>c.id),['1','3']);
+  assert.ok(result.candidates.every(c=>c.verdict==='uncertain' && c.gaps.some(g=>g.includes('档期'))));
+});

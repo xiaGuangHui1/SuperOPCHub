@@ -204,7 +204,7 @@ def build() -> int:
     if DB_PATH.exists():
         with closing(sqlite3.connect(DB_PATH.resolve().as_uri() + "?mode=ro", uri=True)) as db:
             db.row_factory = sqlite3.Row
-            for row in db.execute("SELECT * FROM docs WHERE status='discovered'"):
+            for row in db.execute("SELECT * FROM docs WHERE status IN ('discovered','directory')"):
                 docs.setdefault(row["host"], dict(row))
     return publish(docs, DB_PATH)
 
@@ -230,7 +230,8 @@ def reindex(source, destination, include_cache=True):
 def publish(docs, destination, data=None, include_cache=True):
     data = data or DATA_DIR
     removed = exclusions(data)
-    rows = [d for h, d in docs.items() if h.lower().removeprefix("www.") not in removed]
+    rows = [d for h, d in docs.items() if h.lower().removeprefix("www.") not in removed
+            and h.split("/", 1)[0].lower().removeprefix("www.") not in removed]
     if not rows:
         raise ValueError("refusing to replace index with no documents")
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -258,6 +259,8 @@ def publish(docs, destination, data=None, include_cache=True):
                      d["filing"], d["has_agent"], d["status"], d["text"], d.get("summary") or "",
                      emails, cached, d.get("updated_at") or ""))
                 tokens = to_index_text(d["name"], d["role"], d["skills"], d["text"], cached)
+                if d["status"] == "directory":
+                    tokens += " 墙绘 壁画"
                 if tokens:
                     db.execute("INSERT INTO docs_fts(rowid,tokens) VALUES (?,?)", (cursor.lastrowid, tokens))
             db.execute("INSERT INTO docs_fts(docs_fts) VALUES ('integrity-check')")

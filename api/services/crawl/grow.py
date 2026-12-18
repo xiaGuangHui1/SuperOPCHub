@@ -317,3 +317,5 @@ def run(data, now=None, search=discover, read=fetch):
 if __name__ == "__main__":
     os.umask(0o077)
     print(run(indexer.DATA_DIR))
+    from services.crawl.directory import run as index_profiles
+    print("directory", index_profiles(indexer.DATA_DIR))

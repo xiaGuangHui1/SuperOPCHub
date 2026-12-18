@@ -135,6 +135,8 @@ def search(
         where.append("lower(CASE WHEN lower(d.host) LIKE 'www.%' THEN substr(d.host,5) ELSE d.host END)"
                      " NOT IN (" + ",".join("?" * len(blocked)) + ")")
         args.extend(h.lower().removeprefix("www.") for h in blocked)
+        if "wallchina.cn" in {h.lower().removeprefix("www.") for h in blocked}:
+            where.append("d.host NOT LIKE 'wallchina.cn/%'")
     # 领域同义词（代码内固定的表）打底，再从 lessons.json（反馈学出来的）叠加
     from services.local_search.tokenize import DOMAIN_SYNONYMS
     synonyms = {k: list(v) for k, v in DOMAIN_SYNONYMS.items()}
@@ -142,6 +144,7 @@ def search(
         synonyms.setdefault(k, [])
         synonyms[k] = list(dict.fromkeys(synonyms[k] + list(v or [])))
 
+    mural = bool(re.search(r"墙绘|墙体彩绘|手绘墙|墙面彩绘|壁画|墙画", q))
     anchors = topics(q)
     if len(anchors) > 1 and "路演" in anchors:
         anchors.remove("路演")
@@ -159,6 +162,12 @@ def search(
                 fallback = " OR ".join(f'"{t}"' for t in anchors) or to_query_or(q)
                 if fallback and fallback != expr:
                     rows = con.execute(sql, [fallback, *args]).fetchall()
+            if mural:
+                found = {r["host"] for r in rows}
+                profiles = con.execute(
+                    "SELECT d.*, 0 AS score FROM docs d WHERE d.status='directory' AND " + clause,
+                    args).fetchall()
+                rows.extend(r for r in profiles if r["host"] not in found)
         elif q.strip():
             rows = []
         else:
@@ -177,6 +186,8 @@ def search(
     key_term = anchors[0] if anchors else max(q_terms, key=len, default="")
 
     def _relevant(r) -> bool:
+        if mural and r["status"] == "directory":
+            return True
         if anchors or not q_terms:
             return True
         blob = " ".join(
@@ -221,7 +232,13 @@ def search(
 
     if q.strip():
         cnt = len(rows)
-        rows = sorted(rows, key=_rank_key)[offset:offset + size]
+        def local_order(r):
+            if not mural or r["status"] != "directory":
+                return 1
+            location = (r["summary"] or "").partition("所在地为")[2].split("·")[0]
+            city = location.strip().removesuffix("市")
+            return 0 if city and city in q else 1
+        rows = sorted(rows, key=lambda r: (local_order(r), _rank_key(r)))[offset:offset + size]
 
     items = []
     for r in rows:
