@@ -122,3 +122,11 @@ test("本地两条线索也继续寻找第三位画师",async()=>{
     async()=>{called=true;return web()},()=>{});
   assert.equal(called,true);
 });
+
+test("服务范围优先于名称和旧案例，摘要不可将候选升级为已确认",async()=>{
+  const result = await run(null,web(person('case','上海墙绘施工案例'),person('title','上海墙绘公司'),
+    person('range','墙绘工作室，服务范围列出黄浦区、徐汇区等上海各区')),wall);
+  assert.deepEqual(result.candidates.map(c=>c.id),['range','title','case']);
+  assert.ok(result.candidates.every(c=>c.verdict==='uncertain'));
+  assert.match(result.note,/另有 1 个/);
+});

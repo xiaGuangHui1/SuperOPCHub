@@ -32,6 +32,17 @@ function serviceEvidence(city: string, facts: string[]) {
   return facts.some(f => f.split(/[。！；\n]/).some(s =>
     area.test(s) && !/不接|不在|不去|不提供|暂停|曾经|原址|项目位于|案例|客户|工程位于|不承接|暂不|无法|不能/.test(s)));
 }
+// Summaries may paraphrase the provider. Never upgrade the backend verdict from this signal.
+function locality(city: string, facts: string[]) {
+  const place = city.replace(/市$/, "");
+  const lines = facts.flatMap(f => f.split(/[。！；\n]/)).filter(s =>
+    s.includes(place) && !/不接|暂停|不在|不去|不提供|不承接|暂不|无法|不能|不含|除外|不覆盖|不服务/.test(s));
+  if (serviceEvidence(city, lines)) return 3;
+  if (lines.some(s => /服务范围|服务区域|服务覆盖|上门范围/.test(s) && !/案例|客户|未知|未说明|未提/.test(s))) return 2;
+  if (lines.some(s => /公司|工作室|画师|团队/.test(s) && !/案例|客户|工程位于|项目位于/.test(s))) return 1;
+  return 0;
+}
+
 const normalize = (s:string) => s.toLowerCase().replace(/[【】]/g, "").trim();
 
 function isContest(goal: string) {
@@ -103,7 +114,10 @@ function assess(card: DemandCard, c: Candidate, local: boolean): Candidate | nul
   if (!facts.length) gaps.push("缺少可核对的公开片段");
   if (card.service_city && onsite(card)) {
     if (mural.test(goal) && !facts.some(f => mural.test(f))) return null;
-    if (!serviceEvidence(card.service_city, facts))
+    const level = locality(card.service_city, facts);
+    if (level === 2) gaps.push("服务范围描述提及" + card.service_city + "，请打开原站核对具体区域");
+    if (level === 1) gaps.push("名称或介绍提及" + card.service_city + "，尚无明确的当地接单依据");
+    if (level < 3)
       gaps.push("需确认是否能到" + card.service_city + "现场服务");
   }
   const uncertain = gaps.length > 0 || (!local && c.verdict !== "match");
@@ -167,10 +181,12 @@ export async function findWithEvidence(
   const city = card.service_city;
   let notice = "";
   if (city) {
-    const hasArea = (c: Candidate) => serviceEvidence(city, c.facts);
-    combined.sort((a,b) => Number(hasArea(b)) - Number(hasArea(a)));
-    const n = combined.filter(hasArea).length;
+    const level = (c: Candidate) => locality(city, c.facts);
+    combined.sort((a,b) => level(b) - level(a));
+    const n = combined.filter(c => level(c) >= 2).length;
+    const mentions = combined.filter(c => level(c) === 1).length;
     notice = "服务城市 · " + city + "。有当地或服务范围线索的候选 " + n + " 个，实际到场和档期需确认。";
+    if (mentions) notice += "另有 " + mentions + " 个仅在名称或介绍中提到该城市。";
     if (n < minimum) notice += "当地线索不足，可修改城市或扩大范围。";
   }
   const pool = extra.source === "pool" ? "全网服务不可用，本次补查了站内资料。" : "";
