@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { ContactFab } from "./components/ContactFab";
 
 const tabs = [
-  { path: "/", label: "找人", Icon: Search },
+  { path: "/", label: "供需搜索", Icon: Search },
   { path: "/certified", label: "认证站点", Icon: BadgeCheck },
   { path: "/about", label: "产品介绍", Icon: BookOpen },
   { path: "/me", label: "个人中心", Icon: CircleUserRound },

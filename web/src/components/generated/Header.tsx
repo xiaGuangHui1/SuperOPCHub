@@ -11,7 +11,7 @@ export function Header() {
         <span>SuperOPCHub</span>
       </Link>
       <nav className="hub-tabs" aria-label="主导航">
-        <NavLink to="/" end>找人</NavLink>
+        <NavLink to="/" end>供需搜索</NavLink>
         <NavLink to="/certified">认证站点</NavLink>
         <NavLink to="/about">产品介绍</NavLink>
       </nav>
