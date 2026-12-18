@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="72" viewBox="0 0 96 72">
+  <g fill="white" font-family="Menlo,Consolas,monospace" font-weight="bold" font-size="12">
+    <text y="10" textLength="96" lengthAdjust="spacingAndGlyphs">010011010110</text>
+    <text y="22" textLength="96" lengthAdjust="spacingAndGlyphs">110100101001</text>
+    <text y="34" textLength="96" lengthAdjust="spacingAndGlyphs">001011011100</text>
+    <text y="46" textLength="96" lengthAdjust="spacingAndGlyphs">101101100010</text>
+    <text y="58" textLength="96" lengthAdjust="spacingAndGlyphs">011000110101</text>
+    <text y="70" textLength="96" lengthAdjust="spacingAndGlyphs">100110001011</text>
+  </g>
+</svg>
