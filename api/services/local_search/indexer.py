@@ -199,6 +199,13 @@ def build() -> int:
     except Exception as e:
         docs = _collect()
         print(f"数据源：本地文件（回退原因：{type(e).__name__}: {str(e)[:60]}）")
+    # Discovery records live only in the index, so normal rebuilds must carry them
+    # forward unless another source now owns the record. publish rechecks opt-outs.
+    if DB_PATH.exists():
+        with closing(sqlite3.connect(DB_PATH.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            db.row_factory = sqlite3.Row
+            for row in db.execute("SELECT * FROM docs WHERE status='discovered'"):
+                docs.setdefault(row["host"], dict(row))
     return publish(docs, DB_PATH)
 
 
@@ -234,7 +241,7 @@ def publish(docs, destination, data=None, include_cache=True):
             for d in rows:
                 host = d["host"]
                 cached = ""
-                if include_cache and "/" not in host and d["status"] not in ("dead", "blocked"):
+                if include_cache and "/" not in host and d["status"] not in ("dead", "blocked", "discovered"):
                     path = data / "text" / (host + ".txt")
                     if path.is_file() and not path.is_symlink():
                         cached = path.read_text(encoding="utf-8", errors="ignore").strip()
