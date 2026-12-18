@@ -110,7 +110,6 @@ def signals(now):
 
 
 class Proposal(BaseModel):
-    hypothesis: str = Field(min_length=6, max_length=200)
     queries: list[Annotated[str, Field(pattern=r"^[a-zA-Z一-鿿 ]{3,64}$")]] = Field(min_length=2, max_length=2)
 
 
@@ -122,7 +121,7 @@ def propose(key, issues, past):
         {"role": "system", "content": (
             "研究怎样通过公开个人网站找到合作伙伴。empty 是无结果，weak 和 extract 是缺证据，"
             "ranking 是不相关，tag 是分类错误。结合失败分布和历史结果，提出一种新的检索词改写假设。"
-            "hypothesis 用中文。queries 按两道题顺序各给一条不超过英文64字符或中文30字的中或英文短搜索词，"
+            "只生成检索词，不解释失败原因。queries 按两道题顺序各给一条不超过英文64字符或中文30字的中或英文短搜索词，"
             "寻找当事人的作品和亲身经历，避开赛事新闻、目录和培训。必须保留对应赛道或专业主题。只用汉字、英文字母和空格，"
             "不含人名、域名或联系方式。不要照搬基线及失败改写。")},
         {"role": "user", "content": json.dumps(inputs, ensure_ascii=False)},
@@ -140,7 +139,7 @@ def validate(key, plan, past):
         not re.fullmatch(r"[a-zA-Z一-鿿 ]{3,64}", q) or sum(2 if ord(c)>127 else 1 for c in q) > 72 or q.casefold() in forbidden for q in queries
     ):
         raise ValueError("invalid or repeated probe")
-    return {"hypothesis": plan.hypothesis, "queries": queries}
+    return {"queries": queries}
 
 
 def score(key, probe, body):
@@ -219,10 +218,22 @@ REASONS = {"retry": "复测上一轮未通过的假设", "weak": "结果缺证�
            "tag": "类别错误", "extract": "反馈缺证据", "benchmark": "主动基准实验"}
 
 
+def diagnosis(past):
+    if not past:
+        return "该类别尚无可比较的历史实验。"
+    scores = past[-1]["scores"]
+    lines = []
+    for arm, label in [("baseline", "基线"), ("candidate", "新方案")]:
+        full, partial, unread = (sum(p[arm][i] for p in scores) for i in range(3))
+        lines.append(f"{label}有 {full} 条完整线索、{partial} 条部分线索，读取失败 {unread} 次")
+    return "上一轮两道题合计，" + "。".join(lines) + "。"
+
+
 def markdown(r):
     lines = ["# 公开网站检索实验 " + r["day"], "", LABELS[r["status"]], "",
              "触发原因 " + "、".join(f"{REASONS[k]} {n} 次" for k,n in r["issues"].items()),
-             "", "## 新假设", "", r["proposal"]["hypothesis"], "",
+             "", "## 对照目标", "", r.get("diagnosis", "未记录上一轮计数。"), "",
+             "检验下列新检索词能否让两道题都获得更多具备两项线索的网站。", "",
              "|公开测试题|方案|检索词|两项都有|部分线索|读取失败|", "|---|---|---|---|---|---|"]
     for probe, pair in zip(PROBES[r["family"]], r["pairs"]):
         for key, name in [("baseline", "基线"), ("candidate", "新方案")]:
@@ -281,7 +292,7 @@ def run(root, benchmark=None, *, now=None, designer=propose, evaluate=live):
         issues = {"benchmark": 1} if benchmark else dict(groups[key]["issues"])
         past = [h for h in history if h["family"] == key]
         folder.mkdir(mode=0o700)
-        record = dict(day=day, ts=now, family=key, issues=issues)
+        record = dict(day=day, ts=now, family=key, issues=issues, diagnosis=diagnosis(past))
         write(folder / "start.json", json.dumps(record))
         try:
             plan = validate(key, designer(key, issues, past), past)

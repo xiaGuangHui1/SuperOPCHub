@@ -8,7 +8,7 @@ from services.evolve import discovery as d, lab
 
 
 def plan(*args):
-    return d.Proposal(hypothesis="寻找参赛者自己的作品", queries=["个人博客参赛", "团队项目路演"])
+    return d.Proposal(queries=["个人博客参赛", "团队项目路演"])
 
 
 def pairs(before, after, unread=0):
@@ -54,7 +54,7 @@ class DiscoveryTests(TestCase):
         with self.assertRaises(ValueError):
             d.validate("contest", plan(), [{"proposal":a}])
         with self.assertRaises(ValueError):
-            d.Proposal(hypothesis="网站不能放入查询",queries=["person@example.org","创业比赛"])
+            d.Proposal(queries=["person@example.org","创业比赛"])
 
     def test_metrics(self):
         probe = d.PROBES["contest"][0]
@@ -116,3 +116,13 @@ class DiscoveryTests(TestCase):
         self.assertEqual(d.run(self.root,"contest"),"daily-limit")
         self.assertNotIn("secret",next(self.root.glob("*/error.json")).read_text())
         self.assertFalse(list(self.root.glob("*/report.json")))
+
+    def test_report_uses_counts_not_model_claims(self):
+        past = [{"scores": [{"baseline":[0,1,0], "candidate":[0,0,0]}] * 2}]
+        record = dict(day="2026-12-18", status="incomplete", family="contest",
+                      issues={"retry":1}, proposal={"hypothesis":"凭空归因"},
+                      diagnosis=d.diagnosis(past), pairs=pairs([0,0],[0,0],1))
+        report = d.markdown(record)
+        self.assertNotIn("凭空归因",report)
+        self.assertIn("2 条部分线索", report)
+        self.assertEqual(report.count("读取失败 0 次"), 2)
