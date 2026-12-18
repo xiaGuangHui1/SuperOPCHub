@@ -43,9 +43,8 @@ body { background:var(--canvas); color:var(--text); font-family:-apple-system,Bl
 .hub-art { z-index:-2; position:absolute; inset:0; overflow:hidden; pointer-events:none;
   background:radial-gradient(ellipse at 46% 55%,#10142b80,transparent 55%),radial-gradient(ellipse at 70% 68%,#271a5645,transparent 46%) }
 .hub-art::before { position:absolute; content:""; left:50%; top:50%; transform:translate(-50%,-50%);
- width:clamp(100%,173svh,115%); aspect-ratio:1902 / 827; /* One coordinate system keeps the digits aligned with the portrait, even when cropped. */
- background:url("./binary.svg") center / 100% 100% no-repeat, url("/encounter.webp") center / 100% 100% no-repeat;
- mix-blend-mode:screen; opacity:.84; mask-image:linear-gradient(to bottom,transparent,black 18%,black 70%,transparent 99%) }
+ width:clamp(100%,173svh,115%); aspect-ratio:1902 / 827; background:center / cover no-repeat url("/encounter.webp"); mix-blend-mode:screen; opacity:.84;
+ mask-image:linear-gradient(to bottom,transparent,black 18%,black 70%,transparent 99%) }
 .hub-center { width:min(680px,49vw); min-width:0 }
 .hub-break { display:none }
 .hub-intro { text-align:center }
@@ -53,7 +52,7 @@ body { background:var(--canvas); color:var(--text); font-family:-apple-system,Bl
 .hub-frequency { gap:3px }
 .hub-frequency i { display:block; border-radius:3px; width:2.5px; background:#91c3ff; box-shadow:0 0 9px #8296ff82 }
 .hub-frequency i:nth-child(n+4) { background:#bba5ff }
-.hub-intro h1 { margin:22px 0 18px; font-size:min(2.82vw,39px); line-height:1.52; font-weight:600; letter-spacing:.01em; white-space:nowrap; color:white }
+.hub-intro h1 { margin:22px 0 18px; font-size:clamp(52px,4.75vw,82px); line-height:1.18; font-weight:600; letter-spacing:.025em; color:white }
 .hub-intro h1 span { background:linear-gradient(111deg,#b4ddff 6%,#a2bfff 40%,#c7acff 95%); color:transparent; background-clip:text; -webkit-background-clip:text }
 .hub-intro p { color:#b1b5c9; font-size:clamp(15px,1.14vw,18px); line-height:1.8; text-wrap:balance }
 .hub-composer { position:relative; margin-top:38px; padding:20px 16px 14px; border-radius:24px; border:1px solid transparent;
@@ -103,7 +102,6 @@ body { background:var(--canvas); color:var(--text); font-family:-apple-system,Bl
 .hub-results { padding:0 0 60px; scroll-margin-top:calc(var(--head) + 18px) }
 @media(min-width:761px) and (max-width:1140px) {
   .hub-center { width:59vw }
-  .hub-intro h1 { font-size:3.3vw }
   .hub-links { gap:12px }
   .hub-art::before { width:121vw }
   .hub-suggestions { gap:8px }
@@ -139,7 +137,7 @@ body { background:var(--canvas); color:var(--text); font-family:-apple-system,Bl
   .hub-break { display:block }
   .hub-intro { padding-top:clamp(43px,11.6vw,94px) }
   .hub-kicker { font-size:11px; gap:8px; letter-spacing:.1em }
-  .hub-intro h1 { margin:clamp(42px,21vw,160px) 0 12px; font-size:min(5.12vw,33px) }
+  .hub-intro h1 { margin:12px 0 clamp(38px,13vw,96px); font-size:clamp(32px,8.65vw,50px) }
   .hub-intro p { font-size:14px; max-width:26em; margin:auto; line-height:1.9 }
   .hub-composer { margin-top:24px; padding:14px 12px 10px; border-radius:18px }
   .hub-tools { margin:8px 0 0 -6px }
@@ -161,7 +159,7 @@ body { background:var(--canvas); color:var(--text); font-family:-apple-system,Bl
   .hub-shell:not(.with-tabs) .hub-logo { font-size:17px; gap:5px }
   .hub-shell:not(.with-tabs) .hub-logo img { width:26px; height:26px }
   .hub-shell:not(.with-tabs) .hub-top { padding-inline:12px }
-  .hub-intro h1 { font-size:5.05vw }
+  .hub-intro h1 { font-size:8.7vw }
   .hub-suggestions .suggest-arrow { display:none }
   .hub-suggestions button { padding:0 10px }
   .hub-footer,.hub-footer>div { column-gap:10px }
@@ -169,7 +167,7 @@ body { background:var(--canvas); color:var(--text); font-family:-apple-system,Bl
 }
 @media(max-width:400px) and (max-height:740px) {
   .hub-intro { padding-top:10vw }
-  .hub-intro h1 { margin-bottom:8px }
+  .hub-intro h1 { margin-bottom:10.5vw }
   .hub-composer { margin-top:16px }
   .hub-suggestions { margin-top:12px }
   .hub-stage:not(.in-session) { padding-bottom:10px }
@@ -181,7 +179,7 @@ body { background:var(--canvas); color:var(--text); font-family:-apple-system,Bl
   .hub-art::before { top:50%; transform:translate(-50%,-50%); width:121vw }
   .hub-intro { padding:0 }
   .hub-kicker,.hub-break { display:none }
-  .hub-intro h1 { font-size:min(3.35vw,26px); margin:4px 0 6px }
+  .hub-intro h1 { font-size:34px; margin:4px 0 6px }
   .hub-intro p { font-size:13px; max-width:none }
   .hub-center { width:60vw }
   .hub-composer { padding:10px 12px; margin-top:14px; border-radius:18px }
@@ -195,11 +193,11 @@ body { background:var(--canvas); color:var(--text); font-family:-apple-system,Bl
   :root { --tabs-height:calc(46px + env(safe-area-inset-bottom,0px)); --head:48px }
   .hub-mobile a { flex-direction:row; gap:8px }
   .hub-center { width:70vw }
-  .hub-intro h1 { font-size:3.85vw; margin:0 0 4px }
+  .hub-intro h1 { font-size:30px; margin:0 0 4px }
   .hub-composer { padding-block:6px; margin-top:9px }
   .hub-composer textarea:placeholder-shown { max-height:40px }
   .hub-suggestions { margin-top:8px }
-  .hub-art::before { width:135vw }
+  .hub-art::before { width:140vw }
   .hub-intro p { font-size:12px }
   .hub-suggestions button { padding:0 7px }
 }
