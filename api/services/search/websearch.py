@@ -73,12 +73,21 @@ def _clamp_baidu_query(query: str) -> str:
     return "".join(out)
 
 
-class BaiduSearcher:
+class _WebSearcher:
+    # 每次检索新建实例，计入短词重试，不能把请求次数当成实际账单。
+    requests = 0
+    fallback = False
+    provider: str
+
+
+class BaiduSearcher(_WebSearcher):
     """百度智能云千帆 · 百度 AI 搜索。
 
     免费额度：每月 1500 次，按天发放。国内直连。
     文档：https://cloud.baidu.com/doc/qianfan-api/s/Wmbq4z7e5
     """
+
+    provider = "百度"
 
     def __init__(self, api_key: str = "", count: int = 10, edition: str = "standard"):
         self.api_key = api_key or os.getenv("BAIDU_API_KEY", "")
@@ -99,6 +108,7 @@ class BaiduSearcher:
         return hits
 
     def _search_once(self, query: str, k: int = 5) -> List[SearchHit]:
+        self.requests += 1
         resp = httpx.post(
             BAIDU_ENDPOINT,
             headers={
@@ -118,8 +128,8 @@ class BaiduSearcher:
         )
         resp.raise_for_status()
         payload = resp.json()
-        if payload.get("code"):
-            raise RuntimeError(f"百度搜索返回错误 {payload['code']}: {payload.get('message')}")
+        if payload.get("code") not in (None, 0, "0") or not isinstance(payload.get("references"), list):
+            raise RuntimeError("百度搜索响应异常")
 
         hits: List[SearchHit] = []
         for item in payload.get("references") or []:
@@ -142,8 +152,10 @@ class BaiduSearcher:
         return hits
 
 
-class BochaSearcher:
+class BochaSearcher(_WebSearcher):
     """博查 Web Search。国内直连，结果兼容 Bing 格式。"""
+
+    provider = "博查"
 
     def __init__(self, api_key: str = "", count: int = 10):
         self.api_key = api_key or os.getenv("BOCHA_API_KEY", "")
@@ -152,6 +164,7 @@ class BochaSearcher:
     def search(self, query: str, k: int = 5) -> List[SearchHit]:
         if not self.api_key:
             raise RuntimeError("BOCHA_API_KEY 未配置")
+        self.requests += 1
         resp = httpx.post(
             BOCHA_ENDPOINT,
             headers={
@@ -168,6 +181,8 @@ class BochaSearcher:
         )
         resp.raise_for_status()
         payload = resp.json()
+        if payload.get("code") not in (None, 200, "200") or "data" not in payload:
+            raise RuntimeError("博查搜索响应异常")
         values = (payload.get("data") or {}).get("webPages", {}).get("value") or []
 
         hits: List[SearchHit] = []
@@ -189,8 +204,10 @@ class BochaSearcher:
         return hits
 
 
-class TavilySearcher:
+class TavilySearcher(_WebSearcher):
     """Tavily。开发者体验最好，但国内需要代理。"""
+
+    provider = "Tavily"
 
     def __init__(self, api_key: str = "", count: int = 10):
         self.api_key = api_key or os.getenv("TAVILY_API_KEY", "")
@@ -199,6 +216,7 @@ class TavilySearcher:
     def search(self, query: str, k: int = 5) -> List[SearchHit]:
         if not self.api_key:
             raise RuntimeError("TAVILY_API_KEY 未配置")
+        self.requests += 1
         resp = httpx.post(
             TAVILY_ENDPOINT,
             json={
@@ -213,6 +231,8 @@ class TavilySearcher:
         resp.raise_for_status()
         payload = resp.json()
 
+        if not isinstance(payload.get("results"), list):
+            raise RuntimeError("Tavily 搜索响应异常")
         hits: List[SearchHit] = []
         for item in payload.get("results") or []:
             url = item.get("url") or ""
@@ -232,23 +252,23 @@ class TavilySearcher:
         return hits
 
 
-def make_searcher(provider: str = "") -> object:
-    """按环境变量造一个可用的搜索工具。
+def make_searcher(provider: str = "") -> _WebSearcher:
+    """指定来源时严格使用该来源，避免影响定时采集和实验。"""
+    name = (provider or os.getenv("SEARCH_PROVIDER", "baidu")).strip().lower()
+    factory = {"baidu": BaiduSearcher, "bocha": BochaSearcher, "tavily": TavilySearcher}.get(name)
+    if not factory:
+        raise RuntimeError("未知搜索来源")
+    searcher = factory()
+    if not searcher.api_key.strip():
+        raise RuntimeError(f"{name.upper()}_API_KEY 未配置")
+    return searcher
 
-    ⚠️ **没配 key 直接抛错** —— 调用方据此决定要不要退回池内召回。
-    """
-    provider = (provider or os.getenv("SEARCH_PROVIDER", "baidu")).lower()
-    if provider == "baidu":
-        s = BaiduSearcher()
-        if not s.api_key:
-            raise RuntimeError("BAIDU_API_KEY 未配置")
-        return s
-    if provider == "tavily":
-        s = TavilySearcher()
-        if not s.api_key:
-            raise RuntimeError("TAVILY_API_KEY 未配置")
-        return s
-    s = BochaSearcher()
-    if not s.api_key:
-        raise RuntimeError("BOCHA_API_KEY 未配置")
-    return s
+
+def make_live_searcher() -> _WebSearcher:
+    """仅在线补搜在 Tavily 缺少配置时选用百度。运行中不跨供应商重发。"""
+    if (os.getenv("SEARCH_PROVIDER", "baidu").strip().lower() == "tavily"
+            and not os.getenv("TAVILY_API_KEY", "").strip()):
+        searcher = make_searcher("baidu")
+        searcher.fallback = True
+        return searcher
+    return make_searcher()

@@ -246,6 +246,11 @@ SYSTEM_PROMPT = """你是一个「帮人找人」的搜索助手。
 """
 
 
+def _public_query(query: str) -> str:
+    query = re.sub(r"(?i)https?://\S+|www\.\S+|[\w.+-]+@[\w.-]+|\+?\d(?:[ -]?\d){7,}", " ", query)
+    return " ".join(query.split())[:180]
+
+
 def _format_card(card: DemandCardOut) -> str:
     kw = "、".join(card.keywords) if card.keywords else "（无）"
     lines = [
@@ -387,6 +392,14 @@ def run(
 
     # ── 计数器：每真正执行一次动作就 +1，用来卡预算 ──────────────
     searches = reads = rate_limited = 0
+    provider = getattr(searcher, "provider", "")
+    failures = 0
+    if provider:
+        card = card.model_copy(update={"evidence_from_text": "", "evidence_from_site": None})
+        suffix = "（首选来源未配置）" if searcher.fallback else ""
+        trace.append(f"[实时检索] 使用{provider}{suffix}")
+    elif hasattr(searcher, "records"):
+        trace.append("[站内检索] 未接通外部搜索，仅查询站内资料")
     decision_failures = 0   # 模型决策失败次数 —— 失败一次不等于整次查询作废
     read_fails = 0          # 连续读站失败次数 —— 池子里的站很多是抓来的、早挂了
     started = time.monotonic()   # 秒表开始；后面所有耗时都用它减
@@ -461,12 +474,16 @@ def run(
                 raise AgentUnavailable(err) from e
 
             fallback_q = " ".join([k for k in (card.keywords or []) if k][:3]) or (card.target or "")
+            if provider:
+                fallback_q = _public_query(fallback_q)
             if decision_failures <= 2 and searches < max_searches and fallback_q:
                 searches += 1
                 try:
                     hits = searcher.search(fallback_q)
                 except Exception:
-                    hits = []
+                    failures += 1
+                    trace.append(f"第 {step_no} 步：[降级搜索] 服务异常")
+                    continue
                 for h in hits:
                     if h.id:
                         hits_by_id.setdefault(h.id, h)
@@ -512,6 +529,8 @@ def run(
                 continue
             # 模型说要搜但没给词 → 忽略这一步（同样把情况告诉它）
             query = (step.query or "").strip()
+            if provider:
+                query = _public_query(query)
             if not query:
                 history.append(f"（第 {step_no} 步：没有给搜索词，忽略）")
                 continue
@@ -520,7 +539,8 @@ def run(
                 hits = searcher.search(query)
             except Exception as e:
                 # 搜索 API 挂了 / 没配 key / 限流 —— 记一笔，别让整个 agent 崩掉
-                msg = f"{type(e).__name__}: {e}"
+                failures += 1
+                msg = "服务暂时不可用"
                 history.append(f"（第 {step_no} 步：搜索失败 {msg}）")
                 trace.append(f"第 {step_no} 步：[搜索] 失败 {msg}{cost}")
                 # ⚠️ 429 是配额/限流，再撞也是白撞 —— 连续两次就收工，别烧光步数
@@ -648,6 +668,12 @@ def run(
 
     # ═══ 循环结束，开始收尾（这一步只做事后筛选，不再调模型）═══
     # 按命中顺序返回记录。Web 搜索没有 records，就用 SearchHit 现场拼一条。
+    if provider:
+        elapsed = time.monotonic() - started
+        trace.append(f"[实时检索] {provider}请求 {searcher.requests} 次，失败查询 {failures} 次，"
+                     f"去重后 {len(hits_by_id)} 条，检索与读站用时 {elapsed:.1f} 秒")
+        if searches == failures or (failures and not hits_by_id):
+            raise AgentUnavailable("未获得有效的外部检索响应")
     by_id = {str(r.get("id")): r for r in getattr(searcher, "records", [])}
     # 这里是「三道过滤」，从左到右越来越严：
     #   全部搜到的 → 去掉打不开的 → 只留真正读过正文的

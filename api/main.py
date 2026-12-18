@@ -50,7 +50,7 @@ from services.search import prompts as search_prompts
 from services.search import readsite
 from services.search import agent as search_agent
 from services.search.agent import PoolSearcher
-from services.search.websearch import make_searcher
+from services.search.websearch import make_live_searcher
 from services.local_search import query as local_search
 from db.pg import fetch_opc_profiles, save_demand_profile, save_conversation_message
 from db.records import fetch_records  # 旧链路（chat-v2）还在用
@@ -1049,7 +1049,7 @@ def run_search_agent(request: SearchMatchRequest):
 
     source = "pool"
     try:
-        searcher = make_searcher()
+        searcher = make_live_searcher()
         source = "web"
     except Exception as e:
         logger.info(f"[/api/search/agent] 没配搜索 key（{e}），退回池内召回")
@@ -1059,14 +1059,14 @@ def run_search_agent(request: SearchMatchRequest):
         hits, trace = search_agent.run(card, searcher)
     except search_agent.AgentUnavailable as e:
         # ⚠️ 这是「我们挂了」，不是「全网没人」—— 必须分开说，否则用户会误判
-        logger.error(f"[/api/search/agent] 模型不可用：{e}")
+        logger.error(f"[/api/search/agent] 检索不可用：{type(e).__name__}")
         raise HTTPException(
             status_code=503,
             detail="AI 服务暂时不可用（模型或搜索额度/鉴权异常）。这不是「没找到人」，请稍后重试。",
         ) from e
     except Exception as e:
-        logger.error(f"[/api/search/agent] {type(e).__name__}: {e}")
-        raise HTTPException(status_code=502, detail=f"AI 服务调用失败：{e}") from e
+        logger.error(f"[/api/search/agent] {type(e).__name__}")
+        raise HTTPException(status_code=502, detail="检索服务暂时不可用，请稍后重试。") from e
 
     if not hits:
         logger.info(f"[/api/search/agent] 没有命中 target={card.target!r} source={source}")
@@ -1082,8 +1082,8 @@ def run_search_agent(request: SearchMatchRequest):
     try:
         candidates, note = search_rank.rank_candidates(card, hits[:20])
     except Exception as e:
-        logger.error(f"[/api/search/agent] 精排失败 {type(e).__name__}: {e}")
-        raise HTTPException(status_code=502, detail=f"AI 服务调用失败：{e}") from e
+        logger.error(f"[/api/search/agent] 精排失败 {type(e).__name__}")
+        raise HTTPException(status_code=502, detail="检索服务暂时不可用，请稍后重试。") from e
 
     logger.info(
         f"[/api/search/agent] source={source} 命中={len(hits)} 候选={len(candidates)} "
@@ -1124,7 +1124,7 @@ def run_search_agent_stream(request: SearchMatchRequest):
             try:
                 source = "pool"
                 try:
-                    searcher = make_searcher()
+                    searcher = make_live_searcher()
                     source = "web"
                 except Exception as e:
                     logger.info(f"[/api/search/agent/stream] 退回池内召回（{e}）")
@@ -1164,21 +1164,25 @@ def run_search_agent_stream(request: SearchMatchRequest):
                 q.put({"type": "result", "data": data})
             except search_agent.AgentUnavailable as e:
                 lab.capture(card.target, source, [], int((time.monotonic() - started) * 1000), failed=True)
-                logger.error(f"[/api/search/agent/stream] 模型不可用：{e}")
+                logger.error(f"[/api/search/agent/stream] 检索不可用：{type(e).__name__}")
                 q.put({
                     "type": "error",
                     "message": "AI 服务暂时不可用（模型或搜索额度/鉴权异常）。这不是「没找到人」，请稍后重试。",
                 })
             except Exception as e:
                 lab.capture(card.target, source, [], int((time.monotonic() - started) * 1000), failed=True)
-                logger.error(f"[/api/search/agent/stream] {type(e).__name__}: {e}")
-                q.put({"type": "error", "message": f"AI 服务调用失败：{e}"})
+                logger.error(f"[/api/search/agent/stream] {type(e).__name__}")
+                q.put({"type": "error", "message": "检索服务暂时不可用，请稍后重试。"})
             finally:
                 q.put(None)
 
         threading.Thread(target=work, daemon=True).start()
         while True:
-            item = q.get()
+            try:
+                item = q.get(timeout=10)
+            except queue.Empty:
+                yield ": keep-alive\n\n"
+                continue
             if item is None:
                 break
             yield f"data: {json.dumps(item, ensure_ascii=False)}\n\n"
