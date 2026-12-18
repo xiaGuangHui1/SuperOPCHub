@@ -19,6 +19,10 @@ from services.evolve import lab
 
 # Two distinct public probes per family. No user text enters the designer or the searcher.
 PROBES = {
+    "mural": [
+        ("上海现场墙绘", "上海 墙绘工作室 手绘墙 施工案例", "上海", "墙绘"),
+        ("杭州现场墙绘", "杭州 墙绘工作室 手绘墙 施工案例", "杭州", "墙绘"),
+    ],
     "contest": [
         ("黑客松路演伙伴", "hackathon winner pitch personal portfolio about me",
          r"黑客松|创客马拉松|hackathons?", r"路演|答辩|\bpitch(?:ed|ing|es)?\b|demo day"),
@@ -35,6 +39,7 @@ PROBES = {
     ],
 }
 ANCHORS = {
+    "mural": ("上海 墙绘", "杭州 墙绘"),
     "contest": ("黑客松", "创业大赛"),
     "design": ("品牌设计", "包装设计"),
     "developer": ("小程序", "网站开发"),
@@ -52,6 +57,7 @@ PRESENTED = re.compile(
     r"(?:我(?:们)?|本人|本团队).{0,18}(?:负责|主讲|完成|进行|并|做了|作了|上台)(?:了)?(?:项目|现场|产品|决赛|的){0,3}(?:路演|答辩)|"
     r"\b(?:I|we) (?:pitched|presented)\b", re.I)
 ADVICE = {
+    "local_shortage": "当地服务线索少于三个，尝试搜索本地工作室、服务区域和上门施工，排除教程及仅有案例地点的网页。",
     "no_body": "未读到正文，先核查读站成功率，不能由此推断无人符合。",
     "missing_entry": "寻找第一人称参赛复盘和获奖作品，排除活动公告。",
     "missing_pitch": "寻找本人负责路演或答辩的叙述，如 I pitched，不能只搜获奖。",
@@ -64,6 +70,7 @@ LOG = logging.getLogger(__name__)
 
 def family(text):
     for key, pattern in [
+        ("mural", r"墙绘|壁画|墙体彩绘|手绘墙|墙画|墙面彩绘"),
         ("contest", r"黑客松|创客马拉松|创业(?:大赛|比赛|竞赛)|hackathon|pitch competition|startup (?:contest|competition)"),
         ("design", r"品牌设计|包装设计|视觉设计|brand designer"),
         ("developer", r"小程序开发|网站开发|独立开发者|web developer"),
@@ -107,6 +114,10 @@ def classify(key, target, items):
     strong = [c for c in items if c.get("verdict") == "match" and c.get("pages_read", 0) > 0
               and c.get("facts") and not c.get("gaps")
               and not any(k.get("status") == "unknown" for k in c.get("checks", []))]
+    if key == "mural":
+        if len({c.get("id") for c in strong if c.get("id")}) < 3:
+            return "local_shortage"
+        return "ok"
     if key == "contest" and PITCH.search(target):
         gap = contest_issue(items)
         if gap:
@@ -167,6 +178,8 @@ def propose(key, issues, past):
     inputs = {"结果各列": ["完整", "部分", "未读到"], "公开测试题与基线": [p[:2] for p in PROBES[key]], "失败分布": issues,
               "此前实验": [{"改写": p["proposal"]["queries"], "结果": p["scores"]} for p in past[-3:]]}
     inputs["改写方向"] = [ADVICE[k] for k in issues if k in ADVICE]
+    if key == "mural":
+        inputs["评分要求"] = "保留每道题的城市与墙绘或壁画词，寻找明确服务区域、上门施工的画师或工作室。"
     if key == "contest":
         inputs["评分要求"] = "同一站点需要本人或团队实际参赛及负责路演的第一人称线索。旧版计数不可直接比较。"
     inputs["上轮正文缺口"] = past[-1].get("gaps", {}) if past else {}
@@ -185,6 +198,8 @@ def propose(key, issues, past):
 def validate(key, plan, past):
     queries = [" ".join(q.split()) for q in plan.queries]
     for i, q in enumerate(queries):
+        if key == "mural" and not re.search(r"墙绘|壁画|墙体彩绘|手绘墙", q):
+            q = queries[i] = "墙绘 " + q
         if not re.search(PROBES[key][i][2], q, re.I):
             queries[i] = ANCHORS[key][i] + " " + q
     forbidden = {p[1].casefold() for p in PROBES[key]}
@@ -198,6 +213,11 @@ def validate(key, plan, past):
 
 def score(key, probe, body):
     """Frozen proxy, independent of proposal. Never counts news or a snippet as proof."""
+    if key == "mural":
+        from services.search.onsite import MURAL, local_clue
+        if not MURAL.search(body) or MEDIA.search(body) or not re.search(r"承接|施工|工作室|画师|接单|上门", body):
+            return 0
+        return 2 if local_clue(probe[2], body) else 1
     if key == "contest":
         topic = re.compile(probe[2], re.I)
         entered, pitched = contest_evidence(body, topic)
@@ -222,7 +242,12 @@ def experiment(key, proposal, search, read):
             for hit in search(query, k=3)[:3]:
                 url = urlsplit(hit.url)
                 if url.scheme in ("https", "http") and url.hostname and not url.username and not url.password:
-                    links.setdefault(url.hostname.removeprefix("www."), url._replace(query="", fragment="").geturl())
+                    host = url.hostname.removeprefix("www.")
+                    if key == "mural":
+                        from services.search.onsite import identity
+                        host = identity(hit.url)
+                    if host:
+                        links.setdefault(host, url._replace(query="", fragment="").geturl())
             pending = [url for url in links.values() if url not in cache]
             with ThreadPoolExecutor(max_workers=3) as workers:
                 cache.update(zip(pending, workers.map(read, pending)))
@@ -278,7 +303,7 @@ REASONS = {"retry": "复测上一轮未通过的假设", "weak": "结果缺证�
            "tag": "类别错误", "extract": "反馈缺证据", "benchmark": "主动基准实验"}
 
 
-REASONS.update({"no_body": "缺正文", "missing_entry": "缺参赛证据", "missing_pitch": "缺路演证据",
+REASONS.update({"local_shortage": "可核实候选不足三个", "no_body": "缺正文", "missing_entry": "缺参赛证据", "missing_pitch": "缺路演证据",
                 "missing_both": "参赛和路演证据都缺", "split": "证据分属不同候选"})
 
 

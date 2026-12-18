@@ -278,6 +278,8 @@ def _format_card(card: DemandCardOut) -> str:
         if rendered:
             lines.append(rendered)
 
+    if card.service_city:
+        lines.append(f"用户确认服务城市为{card.service_city}，每轮优先搜当地可到场的服务方。")
     if card.search_hints:
         lines.append("检索提示（换词时优先用这些）：" + " / ".join(card.search_hints))
 
@@ -398,6 +400,10 @@ def run(
         card = card.model_copy(update={"evidence_from_text": "", "evidence_from_site": None})
         suffix = "（首选来源未配置）" if searcher.fallback else ""
         trace.append(f"[实时检索] 使用{provider}{suffix}")
+        if card.service_city:
+            from services.search import onsite
+            if onsite.MURAL.search(card.target):
+                return onsite.retrieve(card, searcher, trace, max_searches, max_reads, max_seconds)
     elif hasattr(searcher, "records"):
         trace.append("[站内检索] 未接通外部搜索，仅查询站内资料")
     decision_failures = 0   # 模型决策失败次数 —— 失败一次不等于整次查询作废

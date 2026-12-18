@@ -71,3 +71,19 @@ class RequesterTests(unittest.TestCase):
         with patch.object(r.demand, "make_demand_card", return_value=DemandCardOut(target="直接搜索")):
             self.assertEqual(self.post("", False).json()["card"]["target"], "直接搜索")
         self.read.assert_not_called()
+
+    def test_home_city_is_not_a_job_location(self):
+        self.read.return_value = SimpleNamespace(ok=True, text="常住上海，研发产品")
+        self.idea.return_value = r.Suggestion(target="找上海壁画画师", keywords=["上海", "墙绘"],
+            rationale="待确认", excerpts=["常住上海"], cities=["上海"])
+        req = SimpleNamespace(text="找壁画画师", sites=[SimpleNamespace(record_id="0",role="个人")])
+        card = r.contextual_card(req,"me")
+        self.assertEqual(card.requester_sites[0].city_hint, "上海")
+        self.assertNotIn("上海", card.target)
+        self.assertEqual(card.keywords,["墙绘"])
+        self.assertFalse(card.service_city)
+        req.sites[0].role="产品"
+        self.assertFalse(r.contextual_card(req,"me").requester_sites[0].city_hint)
+        req.sites[0].role="个人"
+        self.idea.return_value.excerpts=["常住杭州"]
+        self.assertFalse(r.contextual_card(req,"me").requester_sites[0].city_hint)

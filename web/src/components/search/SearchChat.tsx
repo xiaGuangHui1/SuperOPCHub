@@ -1,4 +1,4 @@
-import { expansionCard, findWithEvidence } from "@/lib/evidence";
+import { confirmedSearch, expansionCard, findWithEvidence } from "@/lib/evidence";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, ArrowUpRight, Braces, BriefcaseBusiness, Cable, Link2, LoaderCircle, Paperclip, PenTool, Plus, ScanSearch, WandSparkles } from "lucide-react";
 import { RequesterSites } from "./RequesterSites";
@@ -157,9 +157,7 @@ export function SearchChat({ onResults, initialQuery = "" }: SearchChatProps) {
     setBusy(true);
 
     // Only the reviewed fields leave a contextual demand card.
-    if (card.requester_sites?.length) {
-      card = {target:card.target, keywords:card.keywords, evidence_from_text:"", evidence_from_site:null};
-    }
+    card = confirmedSearch(card);
 
     // ⭐ 先插一条"进度"消息，后面每来一步就往里加一行
     const stepsId = uid();
@@ -174,7 +172,7 @@ export function SearchChat({ onResults, initialQuery = "" }: SearchChatProps) {
 
     try {
       // ⭐ 画像缓存优先：先查本地索引（毫秒级、不花外部额度）
-      const q = [card.target, ...(card.keywords || []), ...(card.search_hints || [])]
+      const q = [card.service_city, card.target, ...(card.keywords || []), ...(card.search_hints || [])]
         .filter(Boolean)
         .join(" ")
         .trim();

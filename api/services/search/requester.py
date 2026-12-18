@@ -19,6 +19,7 @@ class Suggestion(BaseModel):
     target: str
     keywords: list[str]
     rationale: str
+    cities: list[str] = Field(default_factory=list)
     excerpts: list[str] = Field(default_factory=list)
 
 
@@ -30,6 +31,9 @@ target 用一句话表达找什么人做什么，keywords 给 3 到 6 个可检�
 这两项将用于搜索，禁止包含需求方姓名、公司名、产品名、域名、联系方式或原文摘录。
 rationale 用一两句话解释哪些具体背景影响了推荐，未知明确说未知，不相关就沿用原需求。
 excerpts 按网页顺序逐个摘录与需求相关的一段连续原文，每段不超过60字，无相关证据填空字符串。
+仅针对需要到场的需求，cities 按网页顺序提取明确常驻或办公城市，每页仅一个中文城市名，
+并在对应 excerpts 中引用含城市和身份依据的原句。无明确依据、多个城市、案例地点或产品网站填空字符串。
+网站提及的城市不能直接写进 target 或 keywords。只有用户原话明确指定的服务地点才可保留。
 所有说明使用中文。"""
 
 
@@ -77,6 +81,18 @@ def contextual_card(request, owner_id):
                 quote = idea.excerpts[i].strip()[:80] if i < len(idea.excerpts) else ""
                 if quote and quote in body:
                     item.excerpt = quote
+                    city = idea.cities[i].strip().removesuffix("市") if i < len(idea.cities) else ""
+                    if (item.role in ("个人", "公司") and re.fullmatch(r"[一-鿿]{2,10}", city)
+                            and re.search(r"(?:常住|现居|定居|坐标|办公地点|总部|位于|工作地点|所在地|地址)"
+                                          r"[在为是：: ]{0,4}" + city, quote)
+                            and not re.search(r"曾经|曾住|原地址|原总部|不在|并非|客户|案例|项目位于", quote)):
+                        item.city_hint, item.city_quote = city, quote
+            # Never turn a website-only city into a search term before confirmation.
+            private_cities = {s.city_hint for s in sources if s.city_hint and s.city_hint not in text}
+            if any(c in idea.target for c in private_cities):
+                for city in private_cities:
+                    idea.target = idea.target.replace(city, "")
+            idea.keywords = [w for w in idea.keywords if not any(c in w for c in private_cities)]
             target = _CONTACT.sub("", idea.target).strip()[:160]
             if target and any(s.excerpt for s in sources):
                 return DemandCardOut(

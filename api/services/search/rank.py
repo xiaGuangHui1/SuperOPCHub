@@ -82,6 +82,10 @@ def _format_card(card: DemandCardOut) -> str:
             parts.append(f"{c.value}{flag}")
         lines.append(f"{label}：" + "；".join(parts) + hint)
 
+    if card.service_city:
+        lines.append(f"已确认服务城市为{card.service_city}。优先当地可到场者，保留不同画师的独立主页。"
+                     "事实中引用服务地点原文。仅有案例地、目录导航或没有服务范围时列为待核实，"
+                     "不要把外地服务者当作本地人，也不要把站点、目录或教程当作画师。")
     _items(card.must, "硬条件（必须满足）")
     _items(card.verify, "需要核实")
     _items(card.prefer, "加分项（不满足不算错）")
@@ -158,6 +162,14 @@ def rank_candidates(
             continue          # 有反证的人不上卡
         url = r.get("url") or ""
         facts = [f.strip() for f in (item.facts or []) if f.strip()][:3]
+        area_gap = ""
+        if card.service_city and "area_clue" in r:
+            clue = r["area_clue"]
+            if not clue:
+                verdict = "uncertain"
+                area_gap = f"需确认是否能到{card.service_city}现场服务"
+            elif clue not in facts:
+                facts = [clue] + facts[:2]
         contact = [e for e in (r.get("emails") or []) if e][:2]
         pages = int(r.get("pages_read") or 0)
 
@@ -196,7 +208,7 @@ def rank_candidates(
                 contact=contact,
                 verdict=verdict,
                 checks=item.checks or [],
-                gaps=[g.strip() for g in (item.gaps or []) if g.strip()][:3],
+                gaps=([area_gap] if area_gap else []) + [g.strip() for g in (item.gaps or []) if g.strip()][:3],
                 evidence=evidence,
                 pages_read=pages,
                 evidence_strength=strength,

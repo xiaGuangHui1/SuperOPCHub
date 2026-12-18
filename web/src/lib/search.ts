@@ -38,7 +38,8 @@ export interface Constraint {
 
 /** 需求卡。用户确认 / 改过之后才拿去搜。 */
 export interface DemandCard {
-  requester_sites?: { host: string; role: string; excerpt: string; error: string }[];
+  service_city?: string;
+  requester_sites?: { city_hint?: string; city_quote?: string; host: string; role: string; excerpt: string; error: string }[];
   requester_note?: string;
   /** 一句话：他在找一个什么样的人 */
   target: string;
@@ -142,7 +143,10 @@ export async function fetchDemandCard(text: string, sites: SiteChoice[] = []): P
   });
   if (!res.ok) throw new Error(await readError(res));
   const data = await res.json();
-  return data.card as DemandCard;
+  // An empty server default is not an explicit choice to search nationwide.
+  const card = data.card as DemandCard;
+  if (!card.service_city) delete card.service_city;
+  return card;
 }
 
 /** 用户确认过的需求卡 → 候选卡 */

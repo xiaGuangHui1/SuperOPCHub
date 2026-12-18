@@ -6,6 +6,32 @@ const participation = /(?:我(?:们)?|本人|本团队|作为选手|带队|组�
 const presentation = /(?:我(?:们)?|本人|负责|主讲|完成|带队).{0,16}(?:路演|答辩)|\b(?:I|we) (?:pitched|presented)\b/i;
 const negative = /没有|从未|未负责|没负责|未获奖|并未|不曾|尚未|未能|不参加|未做|不做|不提供|不擅长|教学|教程|没[有能]?参加|未曾|未参赛|未参加|未参与|没做过|未做过|不负责|计划|准备|即将|打算|希望|招募|报名|欢迎|never|did not|didn't|will |plan to/i;
 const enoughSites = 2;
+const mural = /墙绘|壁画|墙体彩绘|手绘墙|墙画|墙面彩绘/;
+
+export function onsite(card: DemandCard) {
+  return mural.test(card.target) || /上门|到场|现场施工|现场拍摄|装修施工|婚礼跟拍|家政保洁/.test(card.target);
+}
+
+export function confirmedSearch(card: DemandCard): DemandCard {
+  const city = onsite(card) ? card.service_city?.trim() : "";
+  const reviewed: DemandCard = card.requester_sites?.length
+    ? {target:card.target, keywords:card.keywords, evidence_from_text:"", evidence_from_site:null}
+    : {...card};
+  delete reviewed.service_city;
+  if (!city) return reviewed;
+  return {...reviewed, service_city: city,
+    search_hints: [city + " " + card.keywords.slice(0, 2).join(" "), ...(reviewed.search_hints ?? [])].slice(0, 6)};
+}
+
+function serviceEvidence(city: string, facts: string[]) {
+  // A location in a portfolio or a directory menu does not establish availability.
+  const place = city.replace(/市$/, "").replace(/[.*+?^$()|[\]\\]/g, "\\$&");
+  if (!place) return false;
+  const area = new RegExp("(?:常驻|常住|现居|位于|坐标|服务范围|服务区域|承接|可到|可赴|覆盖|总部|地址|本店在)[在为：: ]{0,3}" + place +
+    "|" + place + "市?(?:本地|可上门|上门服务|地区接单|地区施工|接单)");
+  return facts.some(f => f.split(/[。！；\n]/).some(s =>
+    area.test(s) && !/不接|不在|不去|不提供|暂停|曾经|原址|项目位于|案例|客户|工程位于|不承接|暂不|无法|不能/.test(s)));
+}
 const normalize = (s:string) => s.toLowerCase().replace(/[【】]/g, "").trim();
 
 function isContest(goal: string) {
@@ -75,6 +101,11 @@ function assess(card: DemandCard, c: Candidate, local: boolean): Candidate | nul
   }
   if (!local && c.pages_read === 0) gaps.push("本轮未读到原站正文，需打开网站核对");
   if (!facts.length) gaps.push("缺少可核对的公开片段");
+  if (card.service_city && onsite(card)) {
+    if (mural.test(goal) && !facts.some(f => mural.test(f))) return null;
+    if (!serviceEvidence(card.service_city, facts))
+      gaps.push("需确认是否能到" + card.service_city + "现场服务");
+  }
   const uncertain = gaps.length > 0 || (!local && c.verdict !== "match");
   return {
     ...c, verdict: uncertain ? "uncertain" : "match", gaps: [...new Set(gaps)],
@@ -87,6 +118,8 @@ function site(c: Candidate) {
     const url = new URL(c.url);
     const host = url.hostname.replace(/^www\./, "");
     const account = url.pathname.split("/")[1];
+    const painter = host === "wallchina.cn" && url.pathname.match(/^\/painter\/(\d+)\.html$/i);
+    if (painter) return host + "/painter/" + painter[1];
     if (host === "github.com" && account) return host + "/" + account.toLowerCase();
     return host || c.id;
   }
@@ -118,7 +151,8 @@ export async function findWithEvidence(
   const candidates = local ? merge(review(card, local, true)) : [];
   const strong = candidates.filter(c => c.verdict === "match").length;
   if (local) step(`[证据核对] 本地 ${local.candidates.length} 条，${strong} 个网站有较充分的线索，${candidates.length - strong} 个待核实。`);
-  if (local && strong >= enoughSites) return {...local, candidates};
+  const minimum = card.service_city ? 3 : enoughSites;
+  if (local && strong >= minimum) return {...local, candidates};
   step("[补充搜索] 本地证据不足，继续查找公开资料…");
   let extra: MatchResponse;
   try {
@@ -130,9 +164,18 @@ export async function findWithEvidence(
   }
   const more = review(card, extra, false);
   const combined = merge(more, candidates);
+  const city = card.service_city;
+  let notice = "";
+  if (city) {
+    const hasArea = (c: Candidate) => serviceEvidence(city, c.facts);
+    combined.sort((a,b) => Number(hasArea(b)) - Number(hasArea(a)));
+    const n = combined.filter(hasArea).length;
+    notice = "服务城市 · " + city + "。有当地或服务范围线索的候选 " + n + " 个，实际到场和档期需确认。";
+    if (n < minimum) notice += "当地线索不足，可修改城市或扩大范围。";
+  }
   const pool = extra.source === "pool" ? "全网服务不可用，本次补查了站内资料。" : "";
   step(`[证据核对] ${extra.source === "pool" ? "站内" : "补充搜索"}保留 ${more.length} 条，合并去重后共 ${combined.length} 个网站。`);
   return {...extra, trace_id: undefined, candidates: combined,
-    note: [pool, combined.length ? (!more.length ? "补查未获得新证据，仅展示本地线索。" : "") :
+    note: [pool, notice, combined.length ? (!more.length ? "补查未获得新证据，仅展示本地线索。" : "") :
       "没有找到有足够相关公开线索的网站。"].filter(Boolean).join("")};
 }

@@ -250,6 +250,8 @@ class SiteChoice(BaseModel):
 
 
 class RequesterEvidence(BaseModel):
+    city_hint: str = ""
+    city_quote: str = ""
     host: str
     role: str
     excerpt: str = ""
@@ -260,6 +262,7 @@ class DemandCardOut(BaseModel):
     """给用户看的需求卡。**用户确认或改过这张卡之后，才拿去搜。**"""
     requester_sites: List[RequesterEvidence] = Field(default_factory=list)
     requester_note: str = ""
+    service_city: str = Field(default="", pattern=r"^(?:[一-鿿]{2,12})?$")
     target: str = ""
     keywords: List[str] = Field(default_factory=list)
     # ── 约束（第 19 节）：任务定义，驱动搜索词、停止条件、验收 ──

@@ -9,6 +9,7 @@
  * ⚠️ 这是"对话里的一条消息"，不是独立页面：不居中外层、不套白卡壳。
  */
 
+import { onsite } from "@/lib/evidence";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,11 @@ interface DemandCardViewProps {
 export function DemandCardView({ card, confirmed, busy, onChange, onRevise, onConfirm }: DemandCardViewProps) {
   const [newKeyword, setNewKeyword] = useState("");
 
+  const field = onsite(card);
+  const city = card.service_city?.trim() ?? "";
+  const invalidCity = !!city && !/^[一-鿿]{2,12}$/.test(city);
+  const setCity = (value: string) => onChange({...card, service_city:value});
+
   const removeKeyword = (kw: string) =>
     onChange({ ...card, keywords: card.keywords.filter((k) => k !== kw) });
 
@@ -46,7 +52,7 @@ export function DemandCardView({ card, confirmed, busy, onChange, onRevise, onCo
     return (
       <div className="bg-card rounded-xl border border-border p-4 sm:p-6">
         <p className="text-xs text-muted-foreground mb-1">按这个去找的：</p>
-        <p className="text-sm text-foreground font-medium leading-relaxed">{card.target}</p>
+        <p className="text-sm text-foreground font-medium leading-relaxed">{card.target}{field && city && " · 到场城市 " + city}</p>
         <p className="mt-2 text-xs text-green-300 flex items-center gap-1">
           <FaCheck className="w-2.5 h-2.5" />
           已确认
@@ -71,6 +77,28 @@ export function DemandCardView({ card, confirmed, busy, onChange, onRevise, onCo
         className="text-sm font-semibold text-foreground leading-relaxed resize-none border-border focus-visible:ring-ring mb-3"
         placeholder="比如：一个能一起做 AI 产品的后端"
       />
+
+      {field && <fieldset className="rounded-xl border border-border p-3 mb-4 space-y-2" disabled={busy}>
+        <legend className="text-sm font-medium px-1">需要到哪个城市现场服务？</legend>
+        <p className="text-xs text-muted-foreground">常住地或公司地址仅供参考。请选择本次项目地点，也可以直接填写。</p>
+        {card.requester_sites?.map((site,i) => site.city_hint && site.city_quote &&
+          <button key={i} type="button" aria-pressed={city === site.city_hint}
+            className="block text-left text-xs rounded-lg bg-secondary p-2 w-full hover:text-primary"
+            onClick={() => setCity(site.city_hint!)}>
+            <span className="text-primary font-semibold">使用{site.city_hint}</span> · {site.role}网站 {site.host}
+            <span className="block mt-1 text-muted-foreground">{site.city_quote}</span>
+          </button>)}
+        <div className="flex gap-2 items-center">
+          <input aria-label="服务城市" placeholder="城市，例如上海" maxLength={12} value={card.service_city ?? ""}
+            className="w-full min-w-0 bg-transparent border border-border rounded-lg px-3 py-2 text-sm"
+            onChange={e => setCity(e.target.value)} />
+          <button type="button" onClick={() => setCity("")} aria-pressed={card.service_city === ""}
+            className="whitespace-nowrap text-xs text-primary p-2">{card.service_city === "" ? "已选不限" : "不限城市"}</button>
+        </div>
+        <p className="text-xs text-muted-foreground">{invalidCity ? "请只填写中文城市名，不需要详细地址。" :
+          city ? "优先查找能到" + city + "服务的候选，请核对上方需求中的地点。" :
+          card.service_city === "" ? "不额外限制城市。" : "请填写城市或选择不限城市。"}</p>
+      </fieldset>}
 
       {/* 关键词：可删可加 */}
       <div className="flex flex-wrap items-center gap-1.5 mb-3">
@@ -167,7 +195,7 @@ export function DemandCardView({ card, confirmed, busy, onChange, onRevise, onCo
                 <p>{s.error || (s.excerpt ? "「"+s.excerpt+"」" : "未提取到相关依据")}</p>
               </div>
             ))}
-            <p className="text-xs text-muted-foreground">搜索只使用上方需求和关键词。请在确认前删除不希望用于检索的信息。</p>
+            <p className="text-xs text-muted-foreground">搜索只使用已确认的需求、关键词和服务城市。请在确认前删除不希望用于检索的信息。</p>
           </div>
         )}
         {card.evidence_from_text && (
@@ -206,7 +234,7 @@ export function DemandCardView({ card, confirmed, busy, onChange, onRevise, onCo
 
       <Button
         onClick={() => onConfirm(card)}
-        disabled={busy || !card.target.trim()}
+        disabled={busy || !card.target.trim() || (field && (invalidCity || (!city && card.service_city !== "")))}
         size="sm"
         className="w-full hub-cta gap-1.5"
       >

@@ -98,3 +98,27 @@ test("GitHub 不同账号独立显示，同账号不同仓库去重",async()=>{
   assert.equal(r.candidates.length,2);
   assert.ok(r.candidates.every(c=>c.verdict==="uncertain"));
 });
+
+import { confirmedSearch, onsite } from "../src/lib/evidence.ts";
+const wall = {target:"找会画壁画的人", keywords:["墙绘"], service_city:"上海"};
+test("认证网站只供确认，不转发来源、摘录和个人身份",()=>{
+  const c=confirmedSearch({...wall, requester_sites:[{host:"hidden.test",city_hint:"北京"}], requester_note:"个人",evidence_from_text:"原话"});
+  assert.equal(c.service_city,"上海");
+  assert.doesNotMatch(JSON.stringify(c),/hidden|北京|个人|原话/);
+  assert.ok(onsite(wall));
+  assert.equal(confirmedSearch({...wall,target:"写代码"}).service_city,undefined);
+});
+test("同一平台不同画师独立保留，案例地点不代表到场能力",async()=>{
+  const artist=(id,text)=>({...person(id,text),url:"https://www.wallchina.cn/painter/"+id+".html",pages_read:1});
+  const result=await run(null,web(artist("1","西安墙绘，上海案例"),artist("2","墙绘工作室位于上海"),
+    artist("3","承接上海墙绘"),artist("2","墙绘工作室位于上海")),wall);
+  assert.deepEqual(result.candidates.map(x=>x.id),["2","3","1"]);
+  assert.equal(result.candidates[2].verdict,"uncertain");
+  assert.match(result.note,/线索的候选 2/);
+});
+test("本地两条线索也继续寻找第三位画师",async()=>{
+  let called=false;
+  await findWithEvidence(wall,local(person('a','上海本地墙绘 施工'),person('b','常驻上海 墙绘 施工')),
+    async()=>{called=true;return web()},()=>{});
+  assert.equal(called,true);
+});
