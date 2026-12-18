@@ -1155,6 +1155,12 @@ def run_search_agent_stream(request: SearchMatchRequest):
                 data["trace_id"] = lab.capture(
                     card.target, source, data["candidates"], int((time.monotonic() - started) * 1000), len(trace)
                 )
+                if source == "web":
+                    try:
+                        from services.evolve.discovery import observe
+                        observe(data["trace_id"], card.target, data["candidates"])
+                    except Exception:
+                        logger.warning("discovery observation skipped")
                 q.put({"type": "result", "data": data})
             except search_agent.AgentUnavailable as e:
                 lab.capture(card.target, source, [], int((time.monotonic() - started) * 1000), failed=True)
