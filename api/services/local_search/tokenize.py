@@ -17,7 +17,7 @@ try:  # jieba 是可选依赖：没装就退化成「单字 + 双字」，仍能
     jieba.setLogLevel(60)  # 别在服务日志里刷「Building prefix dict…」
     # 领域词：这些词被 jieba 切碎会直接毁掉召回（「小程序」→「小/程序」）
     for w in (
-        "小程序", "独立开发者", "独立开发", "全栈", "接单", "作品集", "个人网站",
+        "黑客松", "创业比赛", "路演", "小程序", "独立开发者", "独立开发", "全栈", "接单", "作品集", "个人网站",
         "个人主页", "关于我", "备案", "开源", "外包", "自由职业", "插画", "约拍",
         "私活", "前端开发", "后端开发", "全栈开发", "落地页", "官网站",
     ):
@@ -51,7 +51,7 @@ DOMAIN_SYNONYMS = {
 STOP = {
     # 虚词
     "的", "了", "是", "在", "和", "与", "有", "我", "他", "她", "它", "们",
-    "一个", "什么", "怎么", "可以", "这个", "那个", "我们", "你们", "自己",
+    "一位", "一个", "什么", "怎么", "可以", "这个", "那个", "我们", "你们", "自己",
     "这", "那", "就", "也", "都", "还", "很", "最", "更", "又", "并", "而",
     # 需求句里的高频动词/语气词 —— 它们出现在每句话里，做检索词没有区分度
     "会", "做", "要", "找", "想", "能", "帮", "给", "让", "把", "被", "得",
@@ -72,12 +72,28 @@ def _ascii_terms(text: str) -> List[str]:
     return [m.group(0).lower() for m in _ASCII.finditer(text or "")]
 
 
+# Mirror canonical terms on both sides, including English identifiers inside repo names.
+TOPICS = {
+    "黑客松": r"黑客松|创客马拉松|(?<![a-z])hackathons?(?![a-z])",
+    "创业比赛": r"创业(?:比赛|大赛|竞赛)|startup (?:pitch )?(?:competition|contest)",
+    "小程序": r"小程序|mini[ -]?programs?\b",
+    "品牌设计": r"品牌设计|brand design\b",
+    "路演": r"路演|\bpitch(?:ed|ing|es)?\b|demo day",
+}
+
+
+def topics(text: str) -> List[str]:
+    return [name for name, pattern in TOPICS.items() if re.search(pattern, text, re.I)]
+
+
 def terms(text: str) -> List[str]:
     """把一段文本切成检索词。中文按词，英文/数字按整串。"""
     if not text:
         return []
     text = text.strip()
-    out: List[str] = []
+    out: List[str] = topics(text)
+    if re.search(r"黑客(?!松)", text):
+        out.append("黑客")
 
     if _HAS_JIEBA:
         for t in jieba.cut(text):
@@ -90,6 +106,7 @@ def terms(text: str) -> List[str]:
             out.append(t)
     else:
         # 退化方案：连续中文取 1-gram + 2-gram
+        text = text.replace("黑客松", " ")
         for seg in re.findall(r"[一-鿿]+|[a-zA-Z0-9+#.\-_]{2,}", text):
             if re.match(r"[一-鿿]", seg):
                 out.extend(list(seg))

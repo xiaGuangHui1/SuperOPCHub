@@ -3,7 +3,7 @@
 数据来源（按优先级叠加，同一个 host 以「更厚的那份」为准）：
   1. data/records.json        主池：有 description（虽短）、role、skills
   2. data/seeds.json          种子：有 host、name、industry
-  3. data/text/<host>.txt     抓取抽取后的正文（fetch.py 产出，暂时还没有）
+  3. data/text/<host>.txt     抓取抽取后的正文（仅补充已有记录）
 
 产物：data/local_index.db
 
@@ -14,17 +14,18 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
-from datetime import datetime
+import tempfile
+from contextlib import closing
 from pathlib import Path
-from typing import Any, Dict, Iterable
+from typing import Any, Dict
 from urllib.parse import urlparse
 
 from services.local_search.tokenize import to_index_text
 
 DATA_DIR = Path(__file__).resolve().parent.parent.parent / "data"
 DB_PATH = DATA_DIR / "local_index.db"
-TEXT_DIR = DATA_DIR / "text"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS docs (
@@ -41,6 +42,7 @@ CREATE TABLE IF NOT EXISTS docs (
     text      TEXT,        -- 原文（给片段用，不切词）
     summary   TEXT,        -- 档案里的一句话（卡片第一行，和命中片段分开）
     emails    TEXT,        -- 公开邮箱，逗号分隔
+    cached_text TEXT,
     updated_at TEXT
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS docs_fts USING fts5(
@@ -144,25 +146,6 @@ def _collect() -> Dict[str, Dict[str, Any]]:
         if emails:
             d["emails"] = emails
 
-    # 3) 抓取文本（有就用，最长的那份保留）
-    if TEXT_DIR.exists():
-        for f in TEXT_DIR.glob("*.txt"):
-            h = f.stem.lower()
-            try:
-                body = f.read_text(encoding="utf-8", errors="ignore").strip()
-            except Exception:
-                continue
-            if not body:
-                continue
-            d = docs.setdefault(h, {
-                "host": h, "url": f"https://{h}/", "name": "", "role": "",
-                "skills": "", "industry": "", "filing": "unknown",
-                "has_agent": "unknown", "status": "fetched", "text": "",
-            })
-            if len(body) > len(d["text"]):
-                d["text"] = body
-            d["status"] = "fetched"
-
     return docs
 
 
@@ -216,49 +199,68 @@ def build() -> int:
     except Exception as e:
         docs = _collect()
         print(f"数据源：本地文件（回退原因：{type(e).__name__}: {str(e)[:60]}）")
-    # ⚠️ 删除通道：本人要求删掉的站，永远不再进索引
-    removed = _load_json(DATA_DIR / "removed.json") or {}
-    if removed:
-        docs = {h: d for h, d in docs.items() if h not in removed}
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    if DB_PATH.exists():
-        DB_PATH.unlink()  # 全量重建：当前规模几千条，重建比增量安全
+    return publish(docs, DB_PATH)
 
-    con = sqlite3.connect(DB_PATH)
-    try:
-        con.executescript(SCHEMA)
-        now = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
-        rows: Iterable[tuple] = (
-            (
-                d["host"], d["url"], d["name"], d["role"], d["skills"],
-                d["industry"], d["filing"], d["has_agent"], d["status"],
-                d["text"], d.get("summary") or "", ",".join(d.get("emails") or []), now,
-            )
-            for d in docs.values()
-        )
-        con.executemany(
-            """INSERT OR REPLACE INTO docs
-               (host,url,name,role,skills,industry,filing,has_agent,status,text,summary,emails,updated_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-            rows,
-        )
-        # FTS 只存切好的词串；原文留在 docs.text 里给片段用
-        cur = con.execute("SELECT rowid, name, role, skills, text FROM docs")
-        fts_rows = []
-        for rid, name, role, skills, text in cur.fetchall():
-            toks = to_index_text(name, role, skills, text)
-            if toks:
-                fts_rows.append((rid, toks))
-        con.executemany("INSERT INTO docs_fts(rowid, tokens) VALUES (?, ?)", fts_rows)
-        con.commit()
-        n_docs = con.execute("SELECT count(*) FROM docs").fetchone()[0]
-        n_fts = con.execute("SELECT count(*) FROM docs_fts").fetchone()[0]
-    finally:
-        con.close()
 
-    print(f"索引完成：docs {n_docs} 条，fts {n_fts} 条 → {DB_PATH}")
-    return n_docs
+def exclusions(data):
+    path = data / "removed.json"
+    if not path.exists():
+        return set()
+    removed = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(removed, (dict, list)):
+        raise ValueError("invalid removal list")
+    return {h.lower().removeprefix("www.") for h in removed}
+
+
+def reindex(source, destination, include_cache=True):
+    """Retokenize existing records without changing membership or timestamps."""
+    with closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        docs = {r["host"]: dict(r) for r in db.execute("SELECT * FROM docs")}
+    return publish(docs, destination, source.parent, include_cache)
+
+
+def publish(docs, destination, data=None, include_cache=True):
+    data = data or DATA_DIR
+    removed = exclusions(data)
+    rows = [d for h, d in docs.items() if h.lower().removeprefix("www.") not in removed]
+    if not rows:
+        raise ValueError("refusing to replace index with no documents")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
+        stage = Path(tmp) / "index.db"
+        with closing(sqlite3.connect(stage)) as db, db:
+            db.executescript(SCHEMA)
+            for d in rows:
+                host = d["host"]
+                cached = ""
+                if include_cache and "/" not in host and d["status"] not in ("dead", "blocked"):
+                    path = data / "text" / (host + ".txt")
+                    if path.is_file() and not path.is_symlink():
+                        cached = path.read_text(encoding="utf-8", errors="ignore").strip()
+                        cached = re.sub(r"[\w.+-]+@[\w.-]+|(?<!\d)(?:\+?\d[ -]?){10,}(?!\d)", " ", cached)
+                        if cached in (d["text"] or ""):
+                            cached = ""
+                emails = d.get("emails") or []
+                if not isinstance(emails, str):
+                    emails = ",".join(emails)
+                cursor = db.execute("""INSERT INTO docs
+                    (host,url,name,role,skills,industry,filing,has_agent,status,text,summary,emails,cached_text,updated_at)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (host, d["url"], d["name"], d["role"], d["skills"], d["industry"],
+                     d["filing"], d["has_agent"], d["status"], d["text"], d.get("summary") or "",
+                     emails, cached, d.get("updated_at") or ""))
+                tokens = to_index_text(d["name"], d["role"], d["skills"], d["text"], cached)
+                if tokens:
+                    db.execute("INSERT INTO docs_fts(rowid,tokens) VALUES (?,?)", (cursor.lastrowid, tokens))
+            db.execute("INSERT INTO docs_fts(docs_fts) VALUES ('integrity-check')")
+            if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                raise RuntimeError("index check failed")
+        if exclusions(data) != removed:
+            raise RuntimeError("removal list changed during build")
+        stage.replace(destination)
+    return len(rows)
 
 
 if __name__ == "__main__":
-    build()
+    print("Indexed", build())

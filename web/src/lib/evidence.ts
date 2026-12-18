@@ -53,7 +53,10 @@ function assess(card: DemandCard, c: Candidate, local: boolean): Candidate | nul
     // Nested terms, e.g. “设计” and “品牌设计”, count as one clue.
     const distinct = terms.filter(k => !terms.some(t => t !== k && t.includes(k)));
     const hits = distinct.filter(k => clauses.some(s => s.includes(k)));
-    if (!hits.length) return null;
+    if (!hits.length) {
+      if (!event.test(goal) || !facts.some(f => event.test(f))) return null;
+      gaps.push("仅见赛事主题，尚需核实具体经历");
+    }
     clues.push(...hits);
     if (hits.length < 2 || hits.length * 2 < distinct.length)
       gaps.push("公开片段仅覆盖部分检索词，还需核对相关作品或经历");
@@ -80,7 +83,13 @@ function assess(card: DemandCard, c: Candidate, local: boolean): Candidate | nul
 }
 
 function site(c: Candidate) {
-  try { return new URL(c.url).hostname.replace(/^www\./, "") || c.id; }
+  try {
+    const url = new URL(c.url);
+    const host = url.hostname.replace(/^www\./, "");
+    const account = url.pathname.split("/")[1];
+    if (host === "github.com" && account) return host + "/" + account.toLowerCase();
+    return host || c.id;
+  }
   catch { return c.id.toLowerCase().replace(/^www\./, ""); }
 }
 

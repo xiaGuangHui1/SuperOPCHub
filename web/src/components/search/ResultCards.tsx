@@ -153,7 +153,7 @@ function CandidateCard({ c, index, traceId }: { c: Candidate; index: number; tra
       {c.url && (
         <p className="mt-3 mb-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">
           {c.origin === "local" ? "本地索引" : c.origin === "web" ? "全网搜索" : "站内资料"} · {hostOf(c.url)}
-          {c.updatedAt ? ` · 抓取于 ${c.updatedAt.slice(0, 10)}` : ""}
+          {c.updatedAt ? ` · 索引记录于 ${c.updatedAt.slice(0, 10)}` : ""}
         </p>
       )}
 

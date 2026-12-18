@@ -91,3 +91,10 @@ test("作品集支持参赛但缺少路演证据时仍需核实",async()=>{
   assert.equal(r.candidates[0].gaps.length,1);
   assert.match(r.candidates[0].gaps[0],/路演/);
 });
+test("GitHub 不同账号独立显示，同账号不同仓库去重",async()=>{
+  const a=local(person("github.com/A/repo","Hackathon"),person("github.com/a","黑客松"),
+                person("github.com/b","Hackathon"));
+  const r=await run(a,web(),{target:"黑客松",keywords:["黑客松"]});
+  assert.equal(r.candidates.length,2);
+  assert.ok(r.candidates.every(c=>c.verdict==="uncertain"));
+});

@@ -6,13 +6,15 @@
 from __future__ import annotations
 
 import re
+from contextlib import closing
 import sqlite3
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict
 
 from services.evolve.feedback import load_lessons
-from services.local_search.tokenize import terms, to_query, to_query_or
+from services.local_search.tokenize import TOPICS, terms, topics, to_query_or
+from services.local_search.indexer import exclusions
 
 DB_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "local_index.db"
 
@@ -27,12 +29,16 @@ def _build_expr(q: str, synonyms: dict) -> str:
     「私活」→ ("私活" OR "接单" OR "外包")，再与其它词 AND。
     同义词来自 lessons.json —— 那是从用户反馈里学出来的，不是拍脑袋写的。
     """
+    for topic in topics(q):
+        q = re.sub(TOPICS[topic], " " + topic + " ", q, flags=re.I)
     ts = terms(q)
+    if len(topics(q)) == 1 and q.strip() in TOPICS:
+        ts = [q.strip()]
     if not ts:
         return ""
     parts = []
     for t in ts:
-        alts = [t] + [x for x in (synonyms.get(t) or []) if x]
+        alts = [t] if t in TOPICS else [t] + [x for x in (synonyms.get(t) or []) if x]
         if len(alts) > 1:
             parts.append("(" + " OR ".join(f'"{a}"' for a in alts) + ")")
         else:
@@ -58,6 +64,12 @@ def _snippet(text: str, q: str, width: int = 90, summary: str = "") -> str:
         body = body.replace(summ, " ", 1).strip()
     if not body:
         return ""
+    for topic in topics(q):
+        match = re.search(TOPICS[topic], body, re.I)
+        if match:
+            start = max(0, match.start() - width // 2)
+            end = min(len(body), match.end() + width)
+            return ("…" if start else "") + body[start:end] + ("…" if end < len(body) else "")
     ts = [t for t in terms(q) if t]
     low = body.lower()
     # ⭐ 优先用开头那段（索引里第一行就是档案摘要）：
@@ -95,8 +107,7 @@ def search(
     t0 = time.monotonic()
     page = max(1, int(page or 1))
     size = min(50, max(1, int(size or 10)))
-    # 排序发生在取回之后，所以要先把候选池放大，否则只能在这一页里重排
-    fetch_size = min(300, size * 8)
+    offset = (page - 1) * size
 
     if not DB_PATH.exists():
         return {"items": [], "total": 0, "took_ms": 0, "note": "索引还没建，先跑 indexer"}
@@ -113,21 +124,17 @@ def search(
     if has_agent.strip().lower() in AGENT and has_agent.strip().lower() != "unknown":
         where.append("d.has_agent = ?")
         args.append(has_agent.strip().lower())
+    where.append("d.status NOT IN ('blocked','dead')")
     if status.strip():
         where.append("d.status = ?")
         args.append(status.strip())
 
-    # ⭐ 自净化：blocked / dead 的站在查询里直接不可见（数据保留，可恢复）
-    #    想查它们得显式传 status=blocked|dead
-    if not status.strip():
-        where.append("d.status NOT IN ('blocked','dead')")
-
-    # ⭐ 自进化：被用户反复否掉的站，直接剔除（lessons.json 里可回滚）
     lessons = load_lessons()
-    blocked = lessons.get("blocked_hosts") or []
+    blocked = list(set(lessons.get("blocked_hosts") or []) | exclusions(DB_PATH.parent))
     if blocked:
-        where.append("d.host NOT IN (" + ",".join("?" * len(blocked)) + ")")
-        args.extend(blocked)
+        where.append("lower(CASE WHEN lower(d.host) LIKE 'www.%' THEN substr(d.host,5) ELSE d.host END)"
+                     " NOT IN (" + ",".join("?" * len(blocked)) + ")")
+        args.extend(h.lower().removeprefix("www.") for h in blocked)
     # 领域同义词（代码内固定的表）打底，再从 lessons.json（反馈学出来的）叠加
     from services.local_search.tokenize import DOMAIN_SYNONYMS
     synonyms = {k: list(v) for k, v in DOMAIN_SYNONYMS.items()}
@@ -135,61 +142,48 @@ def search(
         synonyms.setdefault(k, [])
         synonyms[k] = list(dict.fromkeys(synonyms[k] + list(v or [])))
 
-    con = sqlite3.connect(DB_PATH)
-    con.row_factory = sqlite3.Row
-    try:
-        expr = _build_expr(q, synonyms) if q.strip() else ""
+    anchors = topics(q)
+    if len(anchors) > 1 and "路演" in anchors:
+        anchors.remove("路演")
+    expr = _build_expr(q, synonyms) if q.strip() else ""
+    with closing(sqlite3.connect(DB_PATH.resolve().as_uri() + "?mode=ro", uri=True)) as con:
+        con.row_factory = sqlite3.Row
+        clause = " AND ".join(where)
         if expr:
-            base = ("SELECT d.*, bm25(docs_fts) AS score "
-                    "FROM docs_fts JOIN docs d ON d.rowid = docs_fts.rowid "
-                    "WHERE docs_fts MATCH ?")
-            fargs = [expr] + args
-            clause = (" AND " + " AND ".join(where)) if where else ""
-            cnt = con.execute(
-                f"SELECT count(*) FROM docs_fts JOIN docs d ON d.rowid = docs_fts.rowid "
-                f"WHERE docs_fts MATCH ?{clause}", fargs
-            ).fetchone()[0]
-            rows = con.execute(
-                f"{base}{clause} ORDER BY score LIMIT ? OFFSET ?",
-                fargs + [fetch_size, (page - 1) * size],
-            ).fetchall()
-            # 零结果降级：AND 太严就换 OR 再试一次
+            sql = ("SELECT d.*, bm25(docs_fts) AS score FROM docs_fts "
+                   "JOIN docs d ON d.rowid = docs_fts.rowid WHERE docs_fts MATCH ? AND "
+                   + clause + " ORDER BY score, d.rowid")
+            rows = con.execute(sql, [expr, *args]).fetchall()
+            # Relax supporting terms only. Never replace a topic by generic words.
             if not rows:
-                expr_or = to_query_or(q)
-                fargs = [expr_or] + args
-                cnt = con.execute(
-                    f"SELECT count(*) FROM docs_fts JOIN docs d ON d.rowid = docs_fts.rowid "
-                    f"WHERE docs_fts MATCH ?{clause}", fargs
-                ).fetchone()[0]
-                rows = con.execute(
-                    f"{base}{clause} ORDER BY score LIMIT ? OFFSET ?",
-                    fargs + [fetch_size, (page - 1) * size],
-                ).fetchall()
+                fallback = " OR ".join(f'"{t}"' for t in anchors) or to_query_or(q)
+                if fallback and fallback != expr:
+                    rows = con.execute(sql, [fallback, *args]).fetchall()
+        elif q.strip():
+            rows = []
         else:
-            clause = (" WHERE " + " AND ".join(where)) if where else ""
-            cnt = con.execute(f"SELECT count(*) FROM docs d{clause}", args).fetchone()[0]
-            rows = con.execute(
-                f"SELECT d.*, 0 AS score FROM docs d{clause} "
-                f"ORDER BY d.updated_at DESC LIMIT ? OFFSET ?",
-                args + [fetch_size, (page - 1) * size],
-            ).fetchall()
-    finally:
-        con.close()
+            cnt = con.execute("SELECT count(*) FROM docs d WHERE " + clause, args).fetchone()[0]
+            rows = con.execute("SELECT d.*, 0 AS score FROM docs d WHERE " + clause +
+                               " ORDER BY d.updated_at DESC,d.rowid LIMIT ? OFFSET ?", [*args,size,offset]).fetchall()
+
+    def content(row):
+        cached = row["cached_text"] if "cached_text" in row.keys() else ""
+        return (row["text"] or "") + "\n" + (cached or "")
 
     # ⭐ 相关性收紧：把「只沾了一个通用词」的结果挡掉
     #    规则：查询有两个以上词时，候选必须在 skills/summary/snippet 里
     #    命中至少两个词，或者命中「最长的那个词」（通常是技术词，如 solidity）。
     q_terms = [t for t in terms(q) if len(t) >= 2] if q else []
-    key_term = max(q_terms, key=len) if q_terms else ""
+    key_term = anchors[0] if anchors else max(q_terms, key=len, default="")
 
     def _relevant(r) -> bool:
-        if not q_terms:
+        if anchors or not q_terms:
             return True
         blob = " ".join(
             str(x or "") for x in (
                 r["name"], r["skills"], r["industry"],
                 (r["summary"] if "summary" in r.keys() else ""),
-                r["text"][:600] if r["text"] else "",
+                content(r),
             )
         ).lower()
         hits = [t for t in q_terms if t.lower() in blob]
@@ -220,9 +214,14 @@ def search(
             summ = ""
         person = f"{r['name'] or ''}{summ}"
         zh = 0 if _CJK.search(person) else 1
+        if anchors:
+            matched = topics(content(r))
+            return (0 if "路演" in q_terms and "路演" in matched else 1, skill, zh)
         return (skill, zh)
 
-    rows = sorted(rows, key=_rank_key)[:size]
+    if q.strip():
+        cnt = len(rows)
+        rows = sorted(rows, key=_rank_key)[offset:offset + size]
 
     items = []
     for r in rows:
@@ -238,12 +237,14 @@ def search(
             "status": r["status"],
             "summary": (r["summary"] or "") if "summary" in r.keys() else "",
             "snippet": _snippet(
-                r["text"] or "", q,
+                content(r), q,
                 summary=(r["summary"] or "") if "summary" in r.keys() else "",
             ),
             # ⭐ 联系方式上卡：交付卡的价值一半在这里，不能只返回网址
             "emails": [e for e in ((r["emails"] or "").split(",") if "emails" in r.keys() else []) if e],
             "score": round(-float(r["score"]), 3) if r["score"] else None,
+            # 抓取/入库时间 —— 卡片上标「来源 + 时间」用（像搜索引擎那样让用户自己判断时效）
+            "updated_at": (r["updated_at"] or "") if "updated_at" in r.keys() else "",
         })
 
     return {
