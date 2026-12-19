@@ -10,7 +10,7 @@ from datetime import datetime
 from urllib.parse import urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 
-from services.crawl import grow, directory
+from services.crawl import grow, directory, structure
 
 FIELDS = {
     "墙绘": ("找墙绘画师", "墙绘画师 平台", r"墙绘|壁画|墙体彩绘|画师"),
@@ -39,12 +39,12 @@ def safe(url):
         return None
 
 
-def groups(url, html):
+def groups(url, html, labels=None):
     page = grow.Page()
     page.feed(html)
     page.close()
     paths = defaultdict(dict)
-    for href,_ in page.links:
+    for href,label in page.links:
         try:
             link = urlsplit(urljoin(url,href))
         except ValueError:
@@ -52,11 +52,22 @@ def groups(url, html):
         if (link.scheme not in ("http","https") or link.netloc.lower()!=urlsplit(url).netloc.lower()
                 or link.query or link.fragment):
             continue
-        match = ROUTE.fullmatch(link.path)
-        if not match or match[2].lower() in BAD or grow.PRIVATE.search(match[2]) and not match[2].isdigit():
+        if structure.SKIP.search(link.path.rsplit("/",1)[0]):
             continue
-        template = "/" + match[1] + "/{id}" + (match[3] or "")
-        paths[template].setdefault(match[2].lower(),link.path)
+        match = ROUTE.fullmatch(link.path)
+        if match:
+            if match[2].lower() in BAD or (grow.PRIVATE.search(match[2]) and not match[2].isdigit()):
+                continue
+            template = "/" + match[1] + "/{id}" + (match[3] or "")
+            identifier = match[2].lower()
+        else:
+            proposed = structure.infer(link.path,label)
+            if not proposed:
+                continue
+            template,identifier = proposed
+        if labels is not None and label:
+            labels[link.path].append(label)
+        paths[template].setdefault(identifier,link.path)
     return sorted(((t,list(p.values())) for t,p in paths.items() if len(p)>=3),
                   key=lambda item:-len(item[1]))
 
@@ -101,22 +112,43 @@ def inspect(url, field, stats, request, sleep, stop, banned):
             raise grow.Skip("unavailable")
         return html
 
-    paths = groups(url,read(urlsplit(url).path))
+    labels = defaultdict(list)
+    paths = groups(url,read(urlsplit(url).path),labels)
     if not paths:
         return {"state":"no_pattern"}
     template,profiles = paths[0]
-    result = dict(template=template,links=len(profiles),state="weak",distinct=0)
-    titles = set()
-    for path in profiles[:2]:
+    inferred = not ROUTE.fullmatch(profiles[0])
+    result = dict(template=template,links=len(profiles),state="weak",distinct=0,
+                  route="learned" if inferred else "known")
+    baseline, samples = [], []
+    rule = {}
+    # One unusable training page may be skipped. Never replace a validation failure.
+    excluded = 0
+    for path in profiles[:5]:
         try:
-            title = evidence(read(path),field)
-            if title:
-                titles.add(title)
+            html = read(path)
+            features = structure.features(html,labels[path],FIELDS[field][2],base.rstrip("/")+path)
+            if len(samples)<2 and not features and len(profiles)>=5 and not excluded:
+                excluded += 1
+                continue
+            baseline.append(evidence(html,field))
+            samples.append(features)
         except grow.Skip as exc:
             result["state"]=str(exc)
             return result
-    result["distinct"]=len(titles)
-    if len(titles)==2:
+        if len(samples)==2:
+            rule = structure.fit(samples)
+            if not rule or len(profiles)<4:
+                break
+        if len(samples)==4:
+            break
+    result["skipped_training"]=excluded
+    result["distinct"]=len(set(filter(None,baseline[:2])))
+    study = structure.evaluate(rule,samples,baseline)
+    result["study"] = study
+    if study["state"]=="manual_review":
+        result["state"]="review"
+    elif not inferred and result["distinct"]==2 and study["state"]!="drift":
         result["state"]="review"
     return result
 
@@ -197,7 +229,7 @@ def run(data,now=None,search=grow.discover,request=grow.get,sleep=time.sleep,exa
         stats["discovered"]=sum(row["state"]=="review" and row["source"]=="search" for row in rows)
         result=dict(stats=stats,rows=rows)
         lines = ["# 专业目录发现 · "+folder.name,"",
-                 "仅供复核。两个页面标题不同且含行业、个人介绍与作品线索，才列为待复核。未自动入库。",
+                 "目录与提取规则分别复核。仅规则通过两页独立验证才提交规则建议，未自动入库。",
                  "",f"搜索 {stats['queries']} 次，搜索异常 {stats['search_errors']} 次，检查 {len(rows)} 个来源，待复核 {stats['review']} 个。",""]
         lines.append(f"原始搜索结果 {stats['raw_hits']} 条，空查询 {stats['empty_queries']} 次，已知来源 {stats['known']} 条，网址被筛除 {stats['invalid_url']} 条。")
         lines.append(f"来自搜索发现的待复核目录 {stats['discovered']} 个。预设对照单列。")
@@ -205,6 +237,22 @@ def run(data,now=None,search=grow.discover,request=grow.get,sleep=time.sleep,exa
             origin = "搜索发现" if row["source"] == "search" else "预设对照"
             lines.append(f"- {origin} · {row['field']} · {row['host']} · {row['state']} · {row.get('template','')} "
                          f"链接 {row.get('links',0)} 个，独立样本 {row.get('distinct',0)} 个")
+        pending = []
+        for row in rows:
+            study = row.get("study")
+            if not study:
+                continue
+            lines += ["", "## " + row["host"] + " · " + study["state"],
+                      "路径类型 " + row["route"] + "，训练页 2 个，验证页 " + str(study["holdout"]) + " 个。",
+                      f"跳过的不可用训练页 {row['skipped_training']} 个。",
+                      "字段特征 " + json.dumps(study["rule"],ensure_ascii=False),
+                      f"旧规则命中 {study['baseline']} 页，新规则结构一致 {study['passed']} 页。两者不代表真实匹配率。",
+                      "缺失或重复 " + json.dumps(study.get("misses",{}))]
+            if study["state"]=="manual_review":
+                pending.append(row)
+        if pending:
+            (folder/"structure-review.json").write_text(json.dumps(
+                {"action":"manual_review_only","proposals":pending},ensure_ascii=False,indent=2))
         (folder/"复盘.md").write_text("\n".join(lines)+"\n")
         (folder/"report.json").write_text(json.dumps(result,ensure_ascii=False,indent=2))
         return result
