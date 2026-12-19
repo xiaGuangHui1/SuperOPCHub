@@ -96,3 +96,11 @@ class DirectoryTests(unittest.TestCase):
         self.assertEqual(report["network"],1)
         self.assertEqual(len(self.search()),2)
         self.assertEqual(d.run(self.root,self.now+timedelta(days=48),offline)["profiles"],0)
+
+    def test_repeated_breadcrumb_name(self):
+        raw = sample("测试画师", "上海市 上海市").replace("<h1>", "<nav>上海市 &gt; 测试画师</nav><h1>")
+        row = d.parse(d.BASE + "/painter/88.html",raw)
+        self.assertIn("所在地为上海市", row["summary"])
+        self.assertNotIn("测试画师",row["summary"])
+        with self.assertRaisesRegex(d.grow.Skip, "missing_header"):
+            d.parse(row["url"],raw.replace("作品：5", "作品：0"))

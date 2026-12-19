@@ -1,0 +1,1 @@
+35 2 * * * root cd /opt/superopchub-api && /usr/bin/timeout 240 .venv/bin/python -B -m services.crawl.sources >> /var/log/superopchub-sources.log 2>&1

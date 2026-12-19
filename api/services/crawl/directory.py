@@ -64,17 +64,22 @@ def parse(url, html):
         raise grow.Skip("unsuitable")
     # Read only the profile header. Galleries, city selectors and recommendations
     # commonly mention other cities, and are not evidence of the artist's base.
-    header = re.search(re.escape(name) + r"\s+([一-鿿 ]{2,24}?)\s*(?:认证画师\s*)?作品\s*[:：]\s*([1-9]\d{0,5})\b", body)
+    # Breadcrumb and profile repeat the name. Match the nearest header only.
+    header = re.search(re.escape(name) + r"\s+(?!"+re.escape(name)+r"\s+)([一-鿿 ]{2,24}?)\s*(?:认证画师\s*)?作品\s*[:：]\s*([1-9]\d{0,5})\b", body)
     about = re.search(r"关于画师.{0,120}?擅长风格\s*[:：]\s*(.{1,120}?)(?:简\s*介|联系方式|关注|$)", body)
-    if not header or not about:
-        raise grow.Skip("weak")
+    if not header:
+        raise grow.Skip("missing_header")
+    if not about:
+        raise grow.Skip("missing_about")
     place = header[1].strip()
     if not re.fullmatch(r"(?:[一-鿿]{2,10}(?:省|自治区|市)\s*)?[一-鿿]{2,10}(?:市|州|地区|盟)|上海|北京|重庆|天津", place):
-        raise grow.Skip("weak")
+        raise grow.Skip("invalid_location")
     styles = "、".join(s for s in STYLES if s in about[1])
     if not styles:
-        raise grow.Skip("weak")
+        raise grow.Skip("missing_style")
     city = place.split()[-1]
+    if city in ("市辖区", "市辖县") and place.split()[0] in ("上海市", "北京市", "天津市", "重庆市"):
+        city = place.split()[0]
     summary = f"墙绘画师 · 主页所在地为{city} · 作品 {header[2]} 件"
     return dict(host=identifier, url=BASE + identifier[len(HOST):] + ".html", name=name,
                 role="墙绘画师", skills=styles, summary=summary,
